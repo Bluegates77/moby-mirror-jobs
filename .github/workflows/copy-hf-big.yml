@@ -9,11 +9,18 @@ on:
       dest:
         description: 'Folder in our repo'
         default: 'datasets/s2orc-full-third-party'
+      wait:
+        description: 'Wait until no paper-copy run is going (true/false)'
+        default: 'false'
+      rate:
+        description: 'Commits per hour in total (the Hub allows 128 an hour for the whole repo; the paper copies use about 100 while they run)'
+        default: '20'
 permissions:
   contents: read
   actions: read
 jobs:
   wait:
+    if: ${{ inputs.wait == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 340
     steps:
@@ -32,6 +39,7 @@ jobs:
           echo "still busy after 5.5 hours; start this run again later"; exit 1
   copy:
     needs: wait
+    if: ${{ !cancelled() && (needs.wait.result == 'success' || needs.wait.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 345
     strategy:
@@ -52,4 +60,5 @@ jobs:
           DEST: ${{ inputs.dest }}
           SHARD: ${{ matrix.shard }}
           SHARDS: '10'
+          TARGET_PER_HOUR: ${{ inputs.rate }}
         run: python scripts/copy_hf_big.py
