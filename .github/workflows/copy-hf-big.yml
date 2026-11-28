@@ -1,0 +1,55 @@
+name: Copy a big public Hugging Face dataset (10 shards, verified)
+# Waits until no paper-copy run is going (they share the Hub's 128 commits an hour), then copies SRC into our repo under DEST in verified batches and checks every file's SHA-256 against the source's hash, after download and in our own listing at the end. Started by hand. The write token is the repository secret HF_TOKEN.
+on:
+  workflow_dispatch:
+    inputs:
+      src:
+        description: 'Source dataset owner/name'
+        default: 'jedibear/s2orc_full'
+      dest:
+        description: 'Folder in our repo'
+        default: 'datasets/s2orc-full-third-party'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  wait:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - name: Wait for the paper copies to finish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          quiet=0
+          for i in $(seq 1 330); do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pdf-papers.yml/runs?per_page=20" --jq '[.workflow_runs[] | select(.status=="in_progress" or .status=="queued" or .status=="waiting")] | length')
+            if [ "$n" = "0" ]; then quiet=$((quiet+1)); else quiet=0; fi
+            echo "paper runs active: $n (quiet checks: $quiet)"
+            [ "$quiet" -ge 3 ] && exit 0
+            sleep 60
+          done
+          echo "still busy after 5.5 hours; start this run again later"; exit 1
+  copy:
+    needs: wait
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q huggingface_hub
+      - name: Copy and verify this shard
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          SRC: ${{ inputs.src }}
+          DEST: ${{ inputs.dest }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: '10'
+        run: python scripts/copy_hf_big.py
