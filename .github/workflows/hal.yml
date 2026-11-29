@@ -1,0 +1,75 @@
+name: HAL, new CC documents (DOI index of what we hold, harvest, filter, fetch)
+# 1) DOIs of everything we hold, 2) HAL's CC documents with a file in science and medicine, 3) the new ones only, 4) start the PDF fetch of the commercial-use ones. Read only until step 4. Started by hand.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+jobs:
+  index_s2orc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q huggingface_hub pyarrow
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          MODE: s2orc
+          SHARD: ${{ matrix.shard }}
+          SHARDS: '20'
+        run: python scripts/doi_index.py
+  index_meta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q huggingface_hub pyarrow
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          MODE: meta
+        run: python scripts/doi_index.py
+  harvest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q huggingface_hub
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          MODE: harvest
+        run: python scripts/hal_pull.py
+  filter:
+    needs: [index_s2orc, index_meta, harvest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q huggingface_hub
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          MODE: filter
+        run: python scripts/hal_pull.py
+  fetch:
+    needs: filter
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pdf-papers.yml --repo "$GITHUB_REPOSITORY" --ref main -f queue="|hal" -f classes=comm -f exclude="" -f base=datasets/oa-papers-commercial-hal -f list_path=datasets/openalex-oa-gap/articles/to_fetch_hal.jsonl.gz -f fatcat=0 -f wayback=0
