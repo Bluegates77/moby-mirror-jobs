@@ -15,7 +15,7 @@ FATCAT = os.environ.get('FATCAT') == '1'; WAYBACK = os.environ.get('WAYBACK') ==
 TARGET = float(os.environ.get('TARGET_PER_HOUR', '100')); MIN_GAP = SHARDS * 3600.0 / TARGET
 R = 'Middle-child/moby-public-assets'; DEST = os.environ['DEST']
 a = HfApi(); T = str(datetime.date.today()); ROOT = os.environ.get('RUNNER_TEMP', '/tmp') + '/pdf%d' % SHARD
-LIST = 'datasets/openalex-oa-gap/articles/to_fetch_articles_deduplicated.jsonl.gz'
+LIST = os.environ.get('LIST_PATH') or 'datasets/openalex-oa-gap/articles/to_fetch_articles_deduplicated.jsonl.gz'
 lp = hf_hub_download(R, LIST, repo_type='dataset')
 rows = []
 for l in gzip.open(lp, 'rt'):
