@@ -34,21 +34,21 @@ def klass(lics):
         if m: return 'commercial' if (not m.groups() or m.group(1) in ('by', 'by-sa', 'by-nd')) and 'nc' not in l['url'].lower().split('licenses/')[-1][:8] else 'noncommercial'
     return 'other' if lics else 'none'
 UA = {'User-Agent': 'moby-open-access-check (checks the Creative Commons licence Crossref lists for public papers)'}
-out = '/tmp/crossref.jsonl.gz'; n = 0; t0 = time.time()
+out = '/tmp/crossref.jsonl.gz'; n = 0; t0 = time.time(); iss = {}
 with gzip.open(out, 'wt') as o:
     for i in range(0, len(mine), BATCH):
-        b = mine[i:i + BATCH]; url = 'https://api.crossref.org/works?rows=%d&select=DOI,license&filter=%s' % (len(b), ','.join('doi:' + urllib.parse.quote(d, safe='') for d in b)); got = {}
+        b = mine[i:i + BATCH]; url = 'https://api.crossref.org/works?rows=%d&select=DOI,license,ISSN&filter=%s' % (len(b), ','.join('doi:' + urllib.parse.quote(d, safe='') for d in b)); got = {}
         for t in range(10):
             try:
                 with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r: items = json.load(r)['message']['items']
-                got = {x['DOI'].lower(): x.get('license') or [] for x in items}; break
+                got = {x['DOI'].lower(): x.get('license') or [] for x in items}; iss.update({x['DOI'].lower(): x.get('ISSN') or [] for x in items}); break
             except urllib.error.HTTPError as e:
                 w = float(e.headers.get('Retry-After') or 0) or min(300, 5 * 2 ** t); time.sleep(min(300, w) + random.random())
             except Exception: time.sleep(min(120, 5 * 2 ** t))
         for d in b:
             lic = [dict(url=x.get('URL', ''), version=x.get('content-version', ''), delay=x.get('delay-in-days')) for x in got.get(d, [])]
-            o.write(json.dumps(dict(doi=d, in_crossref=d in got, licences=lic, **{'class': klass(lic)})) + '\n'); n += 1
+            o.write(json.dumps(dict(doi=d, in_crossref=d in got, licences=lic, issn=iss.get(d, []), **{'class': klass(lic)})) + '\n'); n += 1
         time.sleep(0.4)
         if (i // BATCH) % 25 == 0: print(n, 'of', len(mine), '%.0fs' % (time.time() - t0), flush=True)
-if not os.environ.get('DOI_LOCAL'): retry(a.upload_file, path_or_fileobj=out, path_in_repo=PFX + 'crossref_shard%02d.jsonl.gz' % SHARD, repo_id=R, repo_type='dataset', commit_message='S2ORC Crossref licence check shard %d' % SHARD)
+if not os.environ.get('DOI_LOCAL'): retry(a.upload_file, path_or_fileobj=out, path_in_repo=PFX + os.environ.get('OUT_NAME', 'crossref_shard') + '%02d.jsonl.gz' % SHARD, repo_id=R, repo_type='dataset', commit_message='S2ORC Crossref licence check shard %d' % SHARD)
 print('DONE', n, flush=True)
