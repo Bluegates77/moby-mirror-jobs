@@ -10,11 +10,15 @@ def retry(fn, *args, **kw):
         try: return fn(*args, **kw)
         except Exception as e: time.sleep(min(300, 10 * 2 ** t) + random.random() * 10); err = e
     raise SystemExit('gave up: %s' % err)
+MODE = os.environ.get('MODE', 's2orc'); PFX = 'reports/sbu_licence/' if MODE == 'sbu' else 'reports/s2orc_licence/'
 dois = set(); licensed = set()
-for i in range(20):
+if MODE == 'sbu':
+    for l in gzip.open(retry(hf_hub_download, R, PFX + 'dois.txt.gz', repo_type='dataset'), 'rt'):
+        if l.strip(): dois.add(l.strip())
+for i in range(20 if MODE != 'sbu' else 0):
     for l in gzip.open(os.environ.get('DOI_LOCAL') or retry(hf_hub_download, R, 'reports/s2orc_licence/none_dois_shard%02d.txt.gz' % i, repo_type='dataset'), 'rt'): dois.add(l.strip())
     if os.environ.get('DOI_LOCAL'): break
-for i in range(20):
+for i in range(20 if MODE != 'sbu' else 0):
     for l in gzip.open(os.environ.get('OA_LOCAL') or retry(hf_hub_download, R, 'reports/s2orc_licence/oa_shard%02d.jsonl.gz' % i, repo_type='dataset'), 'rt'):
         if not l.strip(): continue
         r = json.loads(l)
@@ -46,5 +50,5 @@ with gzip.open(out, 'wt') as o:
             o.write(json.dumps(dict(doi=d, in_crossref=d in got, licences=lic, **{'class': klass(lic)})) + '\n'); n += 1
         time.sleep(0.4)
         if (i // BATCH) % 25 == 0: print(n, 'of', len(mine), '%.0fs' % (time.time() - t0), flush=True)
-if not os.environ.get('DOI_LOCAL'): retry(a.upload_file, path_or_fileobj=out, path_in_repo='reports/s2orc_licence/crossref_shard%02d.jsonl.gz' % SHARD, repo_id=R, repo_type='dataset', commit_message='S2ORC Crossref licence check shard %d' % SHARD)
+if not os.environ.get('DOI_LOCAL'): retry(a.upload_file, path_or_fileobj=out, path_in_repo=PFX + 'crossref_shard%02d.jsonl.gz' % SHARD, repo_id=R, repo_type='dataset', commit_message='S2ORC Crossref licence check shard %d' % SHARD)
 print('DONE', n, flush=True)
