@@ -1,4 +1,4 @@
-name: Crossref licence check for S2ORC papers with no licence (read only, 10 shards)
+name: Crossref licence check for S2ORC papers with no licence (read only, 20 shards)
 # Asks Crossref (public pool, no key) which licence is declared for each DOI that has none in S2ORC or OpenAlex. Deletes nothing. Started by hand.
 on:
   workflow_dispatch:
@@ -10,9 +10,9 @@ jobs:
     timeout-minutes: 345
     strategy:
       fail-fast: false
-      max-parallel: 10
+      max-parallel: 20
       matrix:
-        shard: [0,1,2,3,4,5,6,7,8,9]
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -22,5 +22,5 @@ jobs:
       - env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           SHARD: ${{ matrix.shard }}
-          SHARDS: '10'
+          SHARDS: '20'
         run: python scripts/crossref_check.py
