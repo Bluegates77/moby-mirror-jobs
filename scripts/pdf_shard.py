@@ -5,13 +5,13 @@ A paper is kept only if the bytes start with %PDF and are at most MAXMB. Chunks 
 Speed: WORKERS chunks run at the same time inside one shared pool of CONC connections (PERHOST per site), so one slow site never holds up the rest.
 Visibility: a line every 3 minutes (counts, bytes, in flight, staged, last upload) and the same numbers in `_progress/` with every commit. A watchdog ends the job with an error if no paper finishes for 20 minutes, and the job fails if under 20% of what it tried was saved.
 Commit-rate cap: the Hub allows 128 commits per hour per repo, so each shard commits at most every SHARDS*3600/TARGET_PER_HOUR seconds."""
-import os, json, gzip, io, tarfile, hashlib, time, shutil, datetime, asyncio, re, sys
+import os, urllib.parse, json, gzip, io, tarfile, hashlib, time, shutil, datetime, asyncio, re, sys
 import aiohttp
 from huggingface_hub import HfApi, hf_hub_download
 SHARD = int(os.environ['SHARD']); SHARDS = int(os.environ['SHARDS']); CONC = int(os.environ.get('CONC', '300')); PERHOST = int(os.environ.get('PERHOST', '10')); WORKERS = int(os.environ.get('WORKERS', '6'))
 CLASSES = os.environ.get('CLASSES', 'comm'); HOST = os.environ.get('HOST', '').lower(); CH = int(os.environ.get('CH', '400')); MAXMB = int(os.environ.get('MAXMB', '80'))
 EXCLUDE = [x.strip().lower() for x in os.environ.get('EXCLUDE', '').split(',') if x.strip()]
-FATCAT = os.environ.get('FATCAT') == '1'; LIMIT = int(os.environ.get('LIMIT_CHUNKS', '0')); DRY = os.environ.get('DRY') == '1'
+FATCAT = os.environ.get('FATCAT') == '1'; WAYBACK = os.environ.get('WAYBACK') == '1'; LIMIT = int(os.environ.get('LIMIT_CHUNKS', '0')); DRY = os.environ.get('DRY') == '1'
 TARGET = float(os.environ.get('TARGET_PER_HOUR', '100')); MIN_GAP = SHARDS * 3600.0 / TARGET
 R = 'Middle-child/moby-public-assets'; DEST = os.environ['DEST']
 a = HfApi(); T = str(datetime.date.today()); ROOT = os.environ.get('RUNNER_TEMP', '/tmp') + '/pdf%d' % SHARD
@@ -66,7 +66,26 @@ async def fatcat_url(session, sem, r):
             return None
         except Exception: await asyncio.sleep(2 + 2 * i)
     return None
+async def wayback_url(session, sem, u):
+    """The Internet Archive's snapshot of this exact address (free availability API): the id_ address of the closest snapshot with status 200, or None. Errors are counted separately, not as 'no snapshot'."""
+    for i in range(5):
+        try:
+            async with sem:
+                async with session.get('https://archive.org/wayback/available?url=' + urllib.parse.quote(u, safe='')) as resp:
+                    if resp.status in (429, 502, 503, 504): await asyncio.sleep(retry_after(resp, i)); continue
+                    if resp.status != 200: return None
+                    d = await resp.json(content_type=None)
+            c = (d.get('archived_snapshots') or {}).get('closest') or {}
+            if c.get('available') and str(c.get('status')) == '200': return 'https://web.archive.org/web/%sid_/%s' % (c['timestamp'], u)
+            return None
+        except Exception: await asyncio.sleep(2 + 2 * i)
+    return 'ERROR'
 async def fetch(session, sem, r):
+    if WAYBACK:
+        wu = await wayback_url(session, sem, r['pdf'])
+        if wu == 'ERROR': return None, 'lookup error'
+        if not wu: return None, 'no snapshot'
+        r = dict(r, pdf=wu)
     if FATCAT:
         fu = await fatcat_url(session, sem, r)
         if not fu: return None, 'no archive copy'

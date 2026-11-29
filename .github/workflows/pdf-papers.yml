@@ -16,6 +16,9 @@ on:
       fatcat:
         description: "1 = fetch Internet Archive's copy found through fatcat instead of the publisher's address"
         default: '0'
+      wayback:
+        description: "1 = fetch the Internet Archive's Wayback snapshot of the publisher address"
+        default: '0'
       base:
         description: 'Folder in the Hugging Face repo'
         default: 'datasets/oa-papers-commercial'
@@ -61,7 +64,8 @@ jobs:
           DEST: ${{ inputs.base }}/${{ needs.plan.outputs.folder }}
           EXCLUDE: ${{ inputs.exclude }}
           FATCAT: ${{ inputs.fatcat }}
-          PERHOST: ${{ inputs.fatcat == '1' && '4' || '10' }}
+          WAYBACK: ${{ inputs.wayback }}
+          PERHOST: ${{ (inputs.fatcat == '1' || inputs.wayback == '1') && '4' || '10' }}
         run: python scripts/pdf_shard.py
   next:
     needs: [plan, shard]
@@ -71,4 +75,4 @@ jobs:
       - name: Start the next host
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run pdf-papers.yml --repo "$GITHUB_REPOSITORY" --ref main -f queue="${{ needs.plan.outputs.rest }}" -f classes="${{ inputs.classes }}" -f exclude="${{ inputs.exclude }}" -f base="${{ inputs.base }}" -f fatcat="${{ inputs.fatcat }}"
+        run: gh workflow run pdf-papers.yml --repo "$GITHUB_REPOSITORY" --ref main -f queue="${{ needs.plan.outputs.rest }}" -f classes="${{ inputs.classes }}" -f exclude="${{ inputs.exclude }}" -f base="${{ inputs.base }}" -f fatcat="${{ inputs.fatcat }}" -f wayback="${{ inputs.wayback }}"
