@@ -1,0 +1,65 @@
+name: Extra licence sources for unresolved S2ORC papers (Europe PMC, DataCite; copies only)
+# Waits until the Crossref ISSN pass (doaj-journal.yml) has written its 20 files, then asks Europe PMC and DataCite, then copies the papers that now show a CC licence into datasets/s2orc-cc-more. Started by hand.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wait:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q huggingface_hub
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python - <<'PY'
+          import time
+          from huggingface_hub import HfApi
+          a=HfApi()
+          for i in range(330):
+              try: n=len([f for f in a.list_repo_tree('Middle-child/moby-public-assets',path_in_repo='reports/s2orc_licence',repo_type='dataset') if 'crossref2_shard' in f.path])
+              except Exception: n=0
+              print('crossref2 files',n,flush=True)
+              if n>=20: break
+              time.sleep(60)
+          else: raise SystemExit('crossref2 files not ready')
+          PY
+  lookup:
+    needs: wait
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q huggingface_hub
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: '20'
+          MODE: lookup
+        run: python scripts/extra_licence.py
+  split:
+    needs: lookup
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q huggingface_hub pyarrow
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          MODE: split
+        run: python scripts/extra_licence.py
