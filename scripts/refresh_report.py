@@ -21,7 +21,7 @@ b = get('https://data.mendeley.com/public-api/datasets/zm33cdndxs/files?folder_i
 if b: now['elsevier_oa_ccby_files'] = [(x['filename'], x['size']) for x in json.loads(b)]
 for y in (2027, 2026): 
     h = head('https://nlmpubs.nlm.nih.gov/projects/mesh/MESH_FILES/xmlmesh/desc%d.xml' % y)
-    if h: now['mesh_latest_year'] = y; now['mesh_latest'] = h; break
+    if h and int(h.get('size') or 0) > 1000000: now['mesh_latest_year'] = y; now['mesh_latest'] = h; break
 b = get('https://api.github.com/repos/obophenotype/human-phenotype-ontology/releases/latest')
 if b: now['hpo_release'] = json.loads(b).get('tag_name')
 h = head('https://download.nlm.nih.gov/rxnorm/RxNorm_full_prescribe_current.zip')
