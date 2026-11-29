@@ -1,16 +1,25 @@
 """Stage 2 (read only): looks the DOIs from stage 1 up in our OpenAlex works copy and writes the licence OpenAlex records for each (best_oa_location.license, oa_status, type, host). One shard of SHARDS of the works files; writes reports/s2orc_licence/oa_shardNN.jsonl.gz. Env: SHARD, SHARDS, HF_TOKEN, LIMIT (test), DOI_LOCAL (test: a local gz of DOIs, no upload)."""
-import os, re, json, gzip, collections, multiprocessing as mp
+import os, re, json, gzip, time, random, collections, multiprocessing as mp
 from huggingface_hub import HfApi, hf_hub_download
 R = 'Middle-child/moby-public-assets'; SHARD = int(os.environ['SHARD']); SHARDS = int(os.environ['SHARDS']); LIMIT = int(os.environ.get('LIMIT', '0')); W = os.environ.get('RUNNER_TEMP', '/tmp') + '/oal%d' % SHARD
 a = HfApi(token=os.environ.get('HF_TOKEN'))
-paths = [os.environ['DOI_LOCAL']] if os.environ.get('DOI_LOCAL') else [hf_hub_download(R, 'reports/s2orc_licence/none_dois_shard%02d.txt.gz' % i, repo_type='dataset') for i in range(20)]
+def get(i):
+    for t in range(12):
+        try: return hf_hub_download(R, 'reports/s2orc_licence/none_dois_shard%02d.txt.gz' % i, repo_type='dataset')
+        except Exception: time.sleep(min(300, 10 * 2 ** t) + random.random() * 10)
+    raise SystemExit('no DOI list %d' % i)
+paths = [os.environ['DOI_LOCAL']] if os.environ.get('DOI_LOCAL') else [get(i) for i in range(20)]
 DOIS = set()
 for p in paths:
     with gzip.open(p, 'rt') as f: DOIS.update(x.strip() for x in f)
 print('DOIs to find', len(DOIS), flush=True)
 RX = re.compile(r'"doi":"https://doi\.org/([^"]+)"')
 def one(path):
-    local = hf_hub_download(R, path, repo_type='dataset', local_dir=W + '/dl', token=os.environ.get('HF_TOKEN')); out = []; seen = 0
+    for t in range(12):
+        try: local = hf_hub_download(R, path, repo_type='dataset', local_dir=W + '/dl', token=os.environ.get('HF_TOKEN')); break
+        except Exception as ex:
+            w = min(300, 10 * 2 ** t) + random.random() * 10; print('retry', path[-30:], str(ex)[:80], flush=True); time.sleep(w)
+    out = []
     with gzip.open(local, 'rt', encoding='utf8') as g:
         for line in g:
             m = RX.search(line)
