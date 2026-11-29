@@ -66,13 +66,17 @@ async def fatcat_url(session, sem, r):
             return None
         except Exception: await asyncio.sleep(2 + 2 * i)
     return None
+WB_LOOKUP = None
 async def wayback_url(session, sem, u):
+    global WB_LOOKUP
+    if WB_LOOKUP is None: WB_LOOKUP = asyncio.Semaphore(1)
     """The Internet Archive's snapshot of this exact address (free availability API): the id_ address of the closest snapshot with status 200, or None. Errors are counted separately, not as 'no snapshot'."""
-    for i in range(5):
+    for i in range(8):
         try:
-            async with sem:
+            async with WB_LOOKUP:
+                await asyncio.sleep(1.2)
                 async with session.get('https://archive.org/wayback/available?url=' + urllib.parse.quote(u, safe='')) as resp:
-                    if resp.status in (429, 502, 503, 504): await asyncio.sleep(retry_after(resp, i)); continue
+                    if resp.status in (429, 502, 503, 504): await asyncio.sleep(min(120, retry_after(resp, i) * (2 if i > 1 else 1))); continue
                     if resp.status != 200: return None
                     d = await resp.json(content_type=None)
             c = (d.get('archived_snapshots') or {}).get('closest') or {}
