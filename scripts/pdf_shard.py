@@ -11,7 +11,7 @@ from huggingface_hub import HfApi, hf_hub_download
 SHARD = int(os.environ['SHARD']); SHARDS = int(os.environ['SHARDS']); CONC = int(os.environ.get('CONC', '300')); PERHOST = int(os.environ.get('PERHOST', '10')); WORKERS = int(os.environ.get('WORKERS', '6'))
 CLASSES = os.environ.get('CLASSES', 'comm'); HOST = os.environ.get('HOST', '').lower(); CH = int(os.environ.get('CH', '400')); MAXMB = int(os.environ.get('MAXMB', '80'))
 EXCLUDE = [x.strip().lower() for x in os.environ.get('EXCLUDE', '').split(',') if x.strip()]
-LIMIT = int(os.environ.get('LIMIT_CHUNKS', '0')); DRY = os.environ.get('DRY') == '1'
+FATCAT = os.environ.get('FATCAT') == '1'; LIMIT = int(os.environ.get('LIMIT_CHUNKS', '0')); DRY = os.environ.get('DRY') == '1'
 TARGET = float(os.environ.get('TARGET_PER_HOUR', '100')); MIN_GAP = SHARDS * 3600.0 / TARGET
 R = 'Middle-child/moby-public-assets'; DEST = os.environ['DEST']
 a = HfApi(); T = str(datetime.date.today()); ROOT = os.environ.get('RUNNER_TEMP', '/tmp') + '/pdf%d' % SHARD
@@ -47,7 +47,30 @@ def retry_after(resp, i):
                 return min(300.0, max(1.0, (parsedate_to_datetime(v) - datetime.datetime.now(datetime.timezone.utc)).total_seconds()))
             except Exception: pass
     return 5.0 * 2 ** i
+async def fatcat_url(session, sem, r):
+    """Internet Archive's own copy of the paper, found through fatcat (free API, no key): the archived PDF address for this DOI, or None."""
+    doi = re.sub(r'^https?://(dx\.)?doi\.org/', '', r.get('doi') or '')
+    if not doi: return None
+    for i in range(4):
+        try:
+            async with sem:
+                async with session.get('https://api.fatcat.wiki/v0/release/lookup?doi=%s&expand=files&hide=abstracts,refs' % doi, headers={'Accept': 'application/json'}) as resp:
+                    if resp.status == 404: return None
+                    if resp.status in (429, 502, 503, 504): await asyncio.sleep(retry_after(resp, i)); continue
+                    if resp.status != 200: return None
+                    d = await resp.json(content_type=None)
+            for f in d.get('files') or []:
+                if f.get('mimetype') != 'application/pdf': continue
+                for x in f.get('urls') or []:
+                    if 'archive.org' in x.get('url', ''): return x['url']
+            return None
+        except Exception: await asyncio.sleep(2 + 2 * i)
+    return None
 async def fetch(session, sem, r):
+    if FATCAT:
+        fu = await fatcat_url(session, sem, r)
+        if not fu: return None, 'no archive copy'
+        r = dict(r, pdf=fu)
     u = direct(r['pdf']); host = re.sub(r'^https?://([^/]+).*', r'\1', u); hs = hostsem.setdefault(host, asyncio.Semaphore(PERHOST))
     why = 'failed'
     for i in range(5):
