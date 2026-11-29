@@ -1,0 +1,28 @@
+name: Copy several public Hugging Face datasets, one after another (verified)
+on:
+  workflow_dispatch:
+    inputs:
+      pairs:
+        description: 'src|dest;src|dest;...'
+        default: 'common-pile/doab|datasets/books-open/common-pile-doab;common-pile/libretexts|datasets/books-open/common-pile-libretexts;common-pile/pressbooks|datasets/books-open/common-pile-pressbooks;common-pile/oercommons|datasets/books-open/common-pile-oercommons;epfl-llm/guidelines|datasets/guidelines/epfl-llm-guidelines'
+permissions:
+  contents: read
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q huggingface_hub
+      - name: Copy and verify each
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          PAIRS: ${{ inputs.pairs }}
+        run: |
+          IFS=';' read -ra P <<< "$PAIRS"
+          for p in "${P[@]}"; do
+            SRC="${p%%|*}" DEST="${p#*|}" python scripts/copy_hf.py || echo "FAILED: $p"
+          done
