@@ -1,0 +1,12 @@
+name: Source probe 2 (OpenAIRE, HAL, SciELO, DOAJ, Paperity sizes)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/source_probe2.py
