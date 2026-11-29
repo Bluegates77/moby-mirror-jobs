@@ -26,6 +26,18 @@ for l in gzip.open(lp, 'rt'):
     if HOST and HOST not in hn: continue
     if not HOST and any(x in hn for x in EXCLUDE): continue
     rows.append(r)
+SKIP_FROM = os.environ.get('SKIP_FROM', '')
+if SKIP_FROM:
+    saved = set()
+    try: mf = [f.path for f in a.list_repo_tree(R, path_in_repo=SKIP_FROM + '/metadata', repo_type='dataset') if f.path.endswith('.jsonl.gz')]
+    except Exception: mf = []
+    for p in mf:
+        for t in range(8):
+            try:
+                for l in gzip.open(hf_hub_download(R, p, repo_type='dataset'), 'rt'): saved.add(json.loads(l)['openalex'])
+                break
+            except Exception: time.sleep(min(120, 5 * 2 ** t))
+    print('already saved in', SKIP_FROM, len(saved), flush=True); rows = [r for r in rows if r['id'] not in saved]
 rows.sort(key=lambda r: r['id']); nch = -(-len(rows) // CH)
 print('selected', len(rows), 'chunks', nch, 'shard', SHARD, '/', SHARDS, 'workers', WORKERS, 'conn', CONC, flush=True)
 SAMPLES = {}

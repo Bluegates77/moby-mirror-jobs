@@ -1,0 +1,21 @@
+name: Refresh report (every six months; reads only, copies nothing)
+# Checks the version marker of every source we copy (OpenAlex, Europe PMC, Elsevier corpus, MeSH, HPO, RxNorm, S2ORC and others, CORE page, Internet Archive Scholar) against the last report and writes reports/refresh/ on Hugging Face. The owner reads it and decides what to copy.
+on:
+  schedule:
+    - cron: '17 4 1 */6 *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q huggingface_hub
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: python scripts/refresh_report.py

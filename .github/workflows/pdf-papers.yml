@@ -19,6 +19,9 @@ on:
       wayback:
         description: "1 = fetch the Internet Archive's Wayback snapshot of the publisher address"
         default: '0'
+      skip_base:
+        description: 'Folder holding an earlier pass: papers already saved there are skipped (empty = none)'
+        default: ''
       base:
         description: 'Folder in the Hugging Face repo'
         default: 'datasets/oa-papers-commercial'
@@ -64,6 +67,7 @@ jobs:
           DEST: ${{ inputs.base }}/${{ needs.plan.outputs.folder }}
           EXCLUDE: ${{ inputs.exclude }}
           FATCAT: ${{ inputs.fatcat }}
+          SKIP_FROM: ${{ inputs.skip_base != '' && format('{0}/{1}', inputs.skip_base, needs.plan.outputs.folder) || '' }}
           WAYBACK: ${{ inputs.wayback }}
           PERHOST: ${{ (inputs.fatcat == '1' || inputs.wayback == '1') && '4' || '10' }}
         run: python scripts/pdf_shard.py
@@ -75,4 +79,4 @@ jobs:
       - name: Start the next host
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run pdf-papers.yml --repo "$GITHUB_REPOSITORY" --ref main -f queue="${{ needs.plan.outputs.rest }}" -f classes="${{ inputs.classes }}" -f exclude="${{ inputs.exclude }}" -f base="${{ inputs.base }}" -f fatcat="${{ inputs.fatcat }}" -f wayback="${{ inputs.wayback }}"
+        run: gh workflow run pdf-papers.yml --repo "$GITHUB_REPOSITORY" --ref main -f queue="${{ needs.plan.outputs.rest }}" -f classes="${{ inputs.classes }}" -f exclude="${{ inputs.exclude }}" -f base="${{ inputs.base }}" -f fatcat="${{ inputs.fatcat }}" -f wayback="${{ inputs.wayback }}" -f skip_base="${{ inputs.skip_base }}"
