@@ -10,8 +10,6 @@ def retry(fn, *args, **kw):
 files = sorted(f.path for f in a.list_repo_tree(R, path_in_repo='datasets', repo_type='dataset') if f.path.startswith('datasets/oa-papers-commercial'))
 meta = []
 for top in files:
-    for f in a.list_repo_tree(R, path_in_repo=top, repo_type='dataset'):
-        if f.path.endswith('/metadata') or '/metadata' in f.path: pass
     try:
         for h in a.list_repo_tree(R, path_in_repo=top, repo_type='dataset'):
             try: meta += [x.path for x in a.list_repo_tree(R, path_in_repo=h.path + '/metadata', repo_type='dataset') if x.path.endswith('.jsonl.gz')]

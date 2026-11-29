@@ -1,4 +1,4 @@
-name: Licence audit (read only): recorded licence versus Crossref, sample of our PDF papers
+name: Licence audit, read only - recorded licence versus Crossref on a sample of our PDF papers
 on:
   workflow_dispatch:
 permissions:
