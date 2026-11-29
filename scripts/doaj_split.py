@@ -12,7 +12,7 @@ def retry(fn, *args, **kw):
     raise SystemExit('gave up')
 raw = urllib.request.urlopen(urllib.request.Request('https://doaj.org/csv', headers={'User-Agent': 'moby-open-access-check (journal licence list)'}), timeout=300).read().decode('utf-8', 'replace')
 rd = csv.DictReader(io.StringIO(raw)); jl = {}; cols = rd.fieldnames or []
-lc = [c for c in cols if 'licen' in c.lower() and 'url' not in c.lower()][:1]; ic = [c for c in cols if 'issn' in c.lower()]
+lc = [c for c in cols if c.strip().lower() == 'journal license'] or [c for c in cols if 'licen' in c.lower() and not any(w in c.lower() for w in ('url', 'start', 'when', 'date'))][:1]; ic = [c for c in cols if 'issn' in c.lower()]
 print('DOAJ columns', lc, ic, flush=True)
 def klass(l):
     l = (l or '').upper().replace('-', ' ')
