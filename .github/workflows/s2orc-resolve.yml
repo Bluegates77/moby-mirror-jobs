@@ -1,0 +1,46 @@
+name: S2ORC unlicensed papers, OpenAlex lookup (read only, 20 + 20 shards)
+# Stage 1 lists the DOIs of S2ORC papers with no licence of their own that are not in PMC or arXiv; stage 2 looks them up in our OpenAlex copy. Deletes nothing. Started by hand.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dois:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q huggingface_hub pyarrow
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: '20'
+        run: python scripts/s2orc_dois.py
+  lookup:
+    needs: dois
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q huggingface_hub
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: '20'
+        run: python scripts/s2orc_oalookup.py
