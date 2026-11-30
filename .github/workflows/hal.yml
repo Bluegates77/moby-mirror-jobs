@@ -28,7 +28,12 @@ jobs:
         run: python scripts/doi_index.py
   index_meta:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -38,6 +43,21 @@ jobs:
       - env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           MODE: meta
+          SHARD: ${{ matrix.shard }}
+          SHARDS: '20'
+        run: python scripts/doi_index.py
+  index_extra:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q huggingface_hub pyarrow
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          MODE: extra
         run: python scripts/doi_index.py
   harvest:
     runs-on: ubuntu-latest
@@ -53,7 +73,7 @@ jobs:
           MODE: harvest
         run: python scripts/hal_pull.py
   filter:
-    needs: [index_s2orc, index_meta, harvest]
+    needs: [index_s2orc, index_meta, index_extra, harvest]
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:

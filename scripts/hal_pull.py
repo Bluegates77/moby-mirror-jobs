@@ -35,8 +35,8 @@ if MODE == 'harvest':
     print('HAL CC documents with a file', n, flush=True); retry(a.upload_file, path_or_fileobj=out, path_in_repo='reports/hal/hal_cc.jsonl.gz', repo_id=R, repo_type='dataset', commit_message='HAL CC documents with a file (science and medicine)')
 else:
     held = set()
-    p = retry(hf_hub_download, R, 'reports/holdings/meta_dois.txt.gz', repo_type='dataset')
-    for l in gzip.open(p, 'rt'): held.add(l.strip())
+    for nm in ['meta_extra'] + ['meta_shard%02d' % i for i in range(20)]:
+        for l in gzip.open(retry(hf_hub_download, R, 'reports/holdings/%s.txt.gz' % nm, repo_type='dataset'), 'rt'): held.add(l.strip())
     for i in range(20):
         for l in gzip.open(retry(hf_hub_download, R, 'reports/holdings/s2orc_shard%02d.txt.gz' % i, repo_type='dataset'), 'rt'): held.add(l.strip())
     print('held DOIs', len(held), flush=True); C = collections.Counter(); n = 0; out = '/tmp/to_fetch_hal.jsonl.gz'
