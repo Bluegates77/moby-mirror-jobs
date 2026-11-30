@@ -2,8 +2,13 @@ name: Licence verification of everything we hold (read only, 20 shards, resumabl
 # Votes from Crossref, Europe PMC, DOAJ, DataCite, HAL and the recorded licence; four buckets per paper (verified, single, disagree, uncertain). Writes reports/verify/ on Hugging Face. Re-run to resume. Started by hand.
 on:
   workflow_dispatch:
+    inputs:
+      rounds:
+        description: 'How many more runs to chain after this one (the run restarts itself until everything is checked)'
+        default: '6'
 permissions:
   contents: read
+  actions: write
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -24,3 +29,12 @@ jobs:
           SHARD: ${{ matrix.shard }}
           SHARDS: '20'
         run: python scripts/verify.py
+  again:
+    needs: verify
+    if: ${{ always() && !cancelled() && inputs.rounds != '' && inputs.rounds != '0' }}
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          R: ${{ inputs.rounds }}
+        run: gh workflow run verify.yml --repo "$GITHUB_REPOSITORY" --ref main -f rounds=$((R-1))
