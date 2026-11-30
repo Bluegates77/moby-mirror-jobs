@@ -1,0 +1,26 @@
+name: Licence verification of everything we hold (read only, 20 shards, resumable)
+# Votes from Crossref, Europe PMC, DOAJ, DataCite, HAL and the recorded licence; four buckets per paper (verified, single, disagree, uncertain). Writes reports/verify/ on Hugging Face. Re-run to resume. Started by hand.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q huggingface_hub pyarrow
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: '20'
+        run: python scripts/verify.py
