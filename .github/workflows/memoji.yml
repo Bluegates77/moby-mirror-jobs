@@ -1,0 +1,32 @@
+name: Copy Dropbox memoji pack to Hugging Face
+# One-off, by hand. Downloads the zip, checks it is a real zip, records SHA-256, uploads to the unclear-licence folder and re-checks the upload.
+on:
+  workflow_dispatch:
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q huggingface_hub
+      - name: Copy and verify
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          curl -sL -o pack.zip 'https://www.dropbox.com/scl/fi/q46arvukbubv9ol9943u4/1500-memoji-Pack.zip?rlkey=r5rniureff766pgq6ojjudz85&st=y32aa5qj&dl=1'
+          ls -l pack.zip; head -c 4 pack.zip | xxd; python3 -c "import zipfile;z=zipfile.ZipFile('pack.zip');print('files',len(z.namelist()),z.testzip())"
+          sha256sum pack.zip | tee pack.sha256
+          python3 - <<'P'
+          import hashlib,os
+          from huggingface_hub import HfApi,hf_hub_download
+          R="Middle-child/moby-public-assets";D="datasets/avatars-unclear/memoji-1500-dropbox"
+          a=HfApi(token=os.environ["HF_TOKEN"])
+          a.upload_file(path_or_fileobj="pack.zip",path_in_repo=D+"/1500-memoji-Pack.zip",repo_id=R,repo_type="dataset",commit_message="Memoji pack (Dropbox), unclear licence")
+          open("NOTE.md","w").write("Source: Dropbox share link given by the site owner (2026-12-01). Licence: UNCLEAR. Renders resemble Apple's Memoji, so the author's permission may not cover commercial use. Do not use commercially until confirmed in writing. Class: unclear.\nSHA-256: "+open("pack.sha256").read())
+          a.upload_file(path_or_fileobj="NOTE.md",path_in_repo=D+"/NOTE.md",repo_id=R,repo_type="dataset",commit_message="Memoji pack note")
+          p=hf_hub_download(R,D+"/1500-memoji-Pack.zip",repo_type="dataset",token=os.environ["HF_TOKEN"],force_download=True)
+          h=lambda f:hashlib.sha256(open(f,"rb").read()).hexdigest()
+          print("upload verified",h(p)==h("pack.zip"))
+          P
