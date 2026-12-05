@@ -76,14 +76,24 @@ def ensure_model(name):
 
 
 def ensure_data(ds):
+    """the pictures come by git + git-lfs (one clone, one batched LFS download): fetching 36,000 files one by one through
+    /resolve/ is rate limited by Hugging Face (HTTP 429) and never finished"""
+    import subprocess, shutil
     repo, sub = DATASETS[ds]; d = os.path.join(WORK, 'data', ds)
     if os.path.exists(os.path.join(d, '.done')): return d
-    info = json.loads(http('%s/api/datasets/%s' % (HF, repo)))
-    files = [s['rfilename'] for s in info['siblings'] if s['rfilename'] == 'pairs.csv' or (s['rfilename'].startswith(sub) and s['rfilename'].endswith('.jpg'))]
-    todo = [f for f in files if not os.path.exists(os.path.join(d, f))]
-    with cf.ThreadPoolExecutor(3) as ex:
-        list(ex.map(lambda f: http('%s/datasets/%s/resolve/main/%s' % (HF, repo, urllib.parse.quote(f)), os.path.join(d, f)), todo))
-    open(os.path.join(d, '.done'), 'w').write('1'); return d
+    for t in range(5):
+        try:
+            shutil.rmtree(d, ignore_errors=True); os.makedirs(os.path.dirname(d), exist_ok=True)
+            subprocess.run(['git', 'clone', '--depth', '1', '-q', '%s/datasets/%s' % (HF, repo), d], check=True, timeout=900)
+            subprocess.run(['git', 'lfs', 'pull', '-I', sub + '*'], cwd=d, check=True, timeout=3000)
+            n = glob.glob(os.path.join(d, sub, 'images', '*', '*.jpg'))
+            bad = [p for p in n[:50] if open(p, 'rb').read(4) != b'\xff\xd8\xff\xe0' and open(p, 'rb').read(2) != b'\xff\xd8']
+            if not n or bad: raise RuntimeError('pictures missing or still LFS pointers: %d files, %d bad' % (len(n), len(bad)))
+            open(os.path.join(d, '.done'), 'w').write('1'); return d
+        except Exception as e:
+            print('data attempt', t, 'failed:', e, flush=True)
+            if t == 4: raise
+            time.sleep(30 * (t + 1))
 
 
 _DS = {}
