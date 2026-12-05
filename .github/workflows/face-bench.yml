@@ -3,6 +3,11 @@ name: Face model benchmark (20 shards)
 # in 20 parallel shards, then merges the results. Public data and public models only; no secrets. Started by hand (Actions tab > Run workflow).
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'Optional: re-run only these shards, as a JSON list such as [19] (their results are then merged by hand with the earlier run)'
+        required: false
+        default: ''
 permissions:
   contents: read
 jobs:
@@ -33,7 +38,7 @@ jobs:
       fail-fast: false
       max-parallel: 20
       matrix:
-        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
+        shard: ${{ fromJSON(inputs.only || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -49,6 +54,7 @@ jobs:
           FB_WORK: ${{ github.workspace }}/work
         run: python scripts/face_bench/bench.py run --shard ${{ matrix.shard }} --of 20 --out shard_${{ matrix.shard }}.json
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: shard-${{ matrix.shard }}
           path: shard_${{ matrix.shard }}.json

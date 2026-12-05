@@ -258,7 +258,7 @@ def fg_groups(E, thr0):
 def dbscan_groups(E, thr):
     """Immich-style density grouping: DBSCAN on cosine distance, eps = 1 - thr, at least 3 faces; noise = not in a person."""
     from sklearn.cluster import DBSCAN
-    return DBSCAN(eps=1.0 - thr, min_samples=3, metric='cosine', algorithm='brute').fit(E).labels_
+    return DBSCAN(eps=max(1e-4, 1.0 - thr), min_samples=3, metric='cosine', algorithm='brute').fit(E).labels_
 
 
 def pair_scores(truth, lab):
@@ -323,8 +323,12 @@ def cmd_run(a):
     done = {(r['model'], r['dataset'], r['cond']) for r in out}
     for u in mine:
         if u in done: continue
-        try: r = run_unit(*u)
-        except Exception as e: r = dict(model=u[0], dataset=u[1], cond=u[2], error=repr(e)[:300])
+        r = None
+        for att in range(4):                                              # a model download that is refused for a moment (Hugging Face throttles many runners at once) is tried again, never recorded as a result
+            try: r = run_unit(*u); break
+            except Exception as e:
+                r = dict(model=u[0], dataset=u[1], cond=u[2], error=repr(e)[:300])
+                if att < 3: time.sleep(45 * (att + 1) + int(a.shard) * 3)
         out.append(r); print(json.dumps({k: v for k, v in r.items() if k != 'sweep'}), flush=True)
         json.dump({'shard': a.shard, 'of': a.of, 'results': out}, open(a.out, 'w'))
     json.dump({'shard': a.shard, 'of': a.of, 'results': out}, open(a.out, 'w'))
