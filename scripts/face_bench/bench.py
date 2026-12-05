@@ -50,7 +50,7 @@ FG_DUP, FG_OUT, FG_PAIR = 0.97, 0.08, 0.12     # same constants as src/parts/fac
 THRS = [round(0.10 + 0.025 * i, 3) for i in range(0, 37)]   # 0.10 .. 1.00 (cosine) sweep for grouping
 
 
-def http(url, dst=None, tries=8):
+def http(url, dst=None, tries=14):
     for t in range(tries):
         try:
             req = urllib.request.Request(url, headers={'User-Agent': 'face-bench'})
@@ -63,7 +63,8 @@ def http(url, dst=None, tries=8):
             return b
         except Exception as e:
             if t == tries - 1: raise
-            time.sleep(3 + 8 * t)
+            ra = getattr(e, 'headers', None) and e.headers.get('Retry-After')
+            time.sleep(min(120, float(ra) if ra and ra.replace('.', '').isdigit() else 5 + 10 * t))
 
 
 def ensure_model(name):
@@ -80,7 +81,7 @@ def ensure_data(ds):
     info = json.loads(http('%s/api/datasets/%s' % (HF, repo)))
     files = [s['rfilename'] for s in info['siblings'] if s['rfilename'] == 'pairs.csv' or (s['rfilename'].startswith(sub) and s['rfilename'].endswith('.jpg'))]
     todo = [f for f in files if not os.path.exists(os.path.join(d, f))]
-    with cf.ThreadPoolExecutor(6) as ex:
+    with cf.ThreadPoolExecutor(3) as ex:
         list(ex.map(lambda f: http('%s/datasets/%s/resolve/main/%s' % (HF, repo, urllib.parse.quote(f)), os.path.join(d, f)), todo))
     open(os.path.join(d, '.done'), 'w').write('1'); return d
 
