@@ -1,0 +1,47 @@
+name: Face model benchmark (20 shards)
+# Runs every face-recognition model on clean and damaged pictures (blur, motion, noise, JPEG, low resolution, occlusion, half face) from the public CPLFW and CALFW sets,
+# in 20 parallel shards, then merges the results. Public data and public models only; no secrets. Started by hand (Actions tab > Run workflow).
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q numpy opencv-python-headless onnxruntime pillow scikit-learn
+      - name: Run this shard
+        run: python scripts/face_bench/bench.py run --shard ${{ matrix.shard }} --of 20 --out shard_${{ matrix.shard }}.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shard-${{ matrix.shard }}
+          path: shard_${{ matrix.shard }}.json
+  merge:
+    needs: shard
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q numpy opencv-python-headless onnxruntime pillow scikit-learn
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shard-*
+          merge-multiple: true
+      - run: python scripts/face_bench/bench.py merge shard_*.json --out-dir out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: face-bench-results
+          path: out
