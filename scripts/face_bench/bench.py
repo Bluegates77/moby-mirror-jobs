@@ -9,7 +9,7 @@
 Only needs: numpy, opencv-python-headless, onnxruntime, pillow, scikit-learn (pip) and the standard library.
 Everything random is seeded (SEED + crc32 of names), so every shard sees exactly the same degraded pictures.
 """
-import argparse, csv, glob, json, math, os, re, sys, time, zlib, urllib.request, concurrent.futures as cf
+import argparse, csv, glob, json, math, os, re, sys, time, zlib, urllib.request, urllib.parse, concurrent.futures as cf
 import numpy as np, cv2
 
 WORK = os.environ.get('FB_WORK', os.path.join(os.getcwd(), 'work'))
@@ -50,7 +50,7 @@ FG_DUP, FG_OUT, FG_PAIR = 0.97, 0.08, 0.12     # same constants as src/parts/fac
 THRS = [round(0.10 + 0.025 * i, 3) for i in range(0, 37)]   # 0.10 .. 1.00 (cosine) sweep for grouping
 
 
-def http(url, dst=None, tries=5):
+def http(url, dst=None, tries=8):
     for t in range(tries):
         try:
             req = urllib.request.Request(url, headers={'User-Agent': 'face-bench'})
@@ -63,7 +63,7 @@ def http(url, dst=None, tries=5):
             return b
         except Exception as e:
             if t == tries - 1: raise
-            time.sleep(2 + 3 * t)
+            time.sleep(3 + 8 * t)
 
 
 def ensure_model(name):
@@ -80,8 +80,8 @@ def ensure_data(ds):
     info = json.loads(http('%s/api/datasets/%s' % (HF, repo)))
     files = [s['rfilename'] for s in info['siblings'] if s['rfilename'] == 'pairs.csv' or (s['rfilename'].startswith(sub) and s['rfilename'].endswith('.jpg'))]
     todo = [f for f in files if not os.path.exists(os.path.join(d, f))]
-    with cf.ThreadPoolExecutor(12) as ex:
-        list(ex.map(lambda f: http('%s/datasets/%s/resolve/main/%s' % (HF, repo, f), os.path.join(d, f)), todo))
+    with cf.ThreadPoolExecutor(6) as ex:
+        list(ex.map(lambda f: http('%s/datasets/%s/resolve/main/%s' % (HF, repo, urllib.parse.quote(f)), os.path.join(d, f)), todo))
     open(os.path.join(d, '.done'), 'w').write('1'); return d
 
 
@@ -104,6 +104,7 @@ def load_ds(ds):
 def read112(p):
     im = cv2.imread(p, cv2.IMREAD_COLOR)           # BGR
     if im is None: raise RuntimeError('cannot read ' + p)
+    if im.shape[:2] == (224, 224): im = im[56:168, 56:168].copy()   # these 224 px files are the 112 px ArcFace-aligned face (eyes at y=51.7, x=38/73 after this crop; checked with YuNet on 300 files) centred on a 2x canvas
     if im.shape[:2] != (112, 112): im = cv2.resize(im, (112, 112), interpolation=cv2.INTER_AREA)
     return im
 
@@ -267,7 +268,7 @@ def units():
     for m in MODELS:
         n = m['name']
         u.append((n, 'cplfw', 'clean')); u.append((n, 'calfw', 'clean'))
-        for c in CONDS[1:]: u.append((n, 'cplfw', c))          # degraded verification on 2 folds
+        for c in CONDS[1:]: u.append((n, 'cplfw', c))          # degraded verification on 1,200 pairs
         for c in CONDS: u.append((n, 'bag', c))                # grouping on every condition
         u.append((n, 'speed', 'clean'))
     return u
@@ -292,7 +293,12 @@ def run_unit(name, ds, cond):
             r['sweep']['greedy'][str(t)] = pair_scores(truth, fg_groups(E, t)); r['sweep']['dbscan'][str(t)] = pair_scores(truth, dbscan_groups(E, t))
     else:
         d = load_ds(ds); pairs = d['pairs']
-        if cond != 'clean': pairs = [p for p in pairs if p[0] <= 2]          # degraded: first two folds only (1,200 pairs)
+        if cond != 'clean':                                                   # degraded: 60 same + 60 different pairs from each of the 10 folds (1,200 pairs, still 10-fold)
+            cnt = {}; keep = []
+            for p in pairs:
+                k = (p[0], p[1]); cnt[k] = cnt.get(k, 0) + 1
+                if cnt[k] <= 60: keep.append(p)
+            pairs = keep
         need = sorted({p[2] for p in pairs} | {p[3] for p in pairs}); pos = {i: k for k, i in enumerate(need)}
         ims = [degrade(read112(d['paths'][i]), cond, i) for i in need]; E = embed(name, ims)
         r.update(verify(E, [(f, y, pos[a], pos[b]) for f, y, a, b in pairs]))
@@ -311,6 +317,8 @@ def cmd_run(a):
         out.append(r); print(json.dumps({k: v for k, v in r.items() if k != 'sweep'}), flush=True)
         json.dump({'shard': a.shard, 'of': a.of, 'results': out}, open(a.out, 'w'))
     json.dump({'shard': a.shard, 'of': a.of, 'results': out}, open(a.out, 'w'))
+    bad = [r for r in out if 'error' in r]
+    if bad: print('UNITS WITH ERRORS: %d of %d, first: %s' % (len(bad), len(out), bad[0]['error']), flush=True); sys.exit(1)
 
 
 def cmd_prepare(a):
