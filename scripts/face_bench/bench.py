@@ -28,8 +28,8 @@ MODELS = [
  M('edgeface_xs', A, 'dataset', 'moby-models/face/otroshi__edgeface/edgeface_xs_gamma_06.onnx', 'BSD-3-Clause', True, 'EdgeFace XS gamma 0.6'),
  M('edgeface_s', A, 'dataset', 'moby-models/face/otroshi__edgeface/edgeface_s_gamma_05.onnx', 'BSD-3-Clause', True, 'EdgeFace S gamma 0.5'),
  M('edgeface_base', A, 'dataset', 'moby-models/face/otroshi__edgeface/edgeface_base.onnx', 'BSD-3-Clause', True, 'EdgeFace Base'),
- M('sface', A, 'dataset', 'moby-models/face/opencv__face_recognition_sface/sface.onnx', 'Apache-2.0', True, 'SFace (OpenCV Zoo)', norm='raw'),
- M('sface_int8', A, 'dataset', 'moby-models/face/opencv__face_recognition_sface/sface_int8.onnx', 'Apache-2.0', True, 'SFace int8 (OpenCV Zoo)', norm='raw'),
+ M('sface', 'opencv/face_recognition_sface', 'model', 'face_recognition_sface_2021dec.onnx', 'Apache-2.0', True, 'SFace (OpenCV Zoo)', norm='raw'),
+ M('sface_int8', 'opencv/face_recognition_sface', 'model', 'face_recognition_sface_2021dec_int8.onnx', 'Apache-2.0', True, 'SFace int8 (OpenCV Zoo)', norm='raw'),
  M('auraface_r100', 'fal/AuraFace-v1', 'model', 'glintr100.onnx', 'Apache-2.0', True, 'AuraFace-v1 (iResNet100, trained on licensed/permissive data)'),
  M('adaface_ir18', 'yakhyo/uniface-weights', 'model', 'adaface_ir_18.onnx', 'AdaFace licence: pretrained models non-commercial research only, commercial use needs an MSU licence (code MIT)', False, 'AdaFace IR-18 (mirror)', order='bgr'),
  M('adaface_ir50', 'yakhyo/uniface-weights', 'model', 'adaface_ir_50.onnx', 'AdaFace licence: pretrained models non-commercial research only, commercial use needs an MSU licence (code MIT)', False, 'AdaFace IR-50 (mirror)', order='bgr'),
@@ -51,9 +51,12 @@ THRS = [round(0.10 + 0.025 * i, 3) for i in range(0, 37)]   # 0.10 .. 1.00 (cosi
 
 
 def http(url, dst=None, tries=14):
+    tok = os.environ.get('HF_TOKEN', '').strip()
     for t in range(tries):
         try:
-            req = urllib.request.Request(url, headers={'User-Agent': 'face-bench'})
+            hdr = {'User-Agent': 'face-bench'}
+            if tok and url.startswith(HF + '/'): hdr['Authorization'] = 'Bearer ' + tok   # only ever sent to huggingface.co (our dataset is gated: anonymous reads get 401)
+            req = urllib.request.Request(url, headers=hdr)
             with urllib.request.urlopen(req, timeout=120) as r:
                 b = r.read()
             if dst:
@@ -62,7 +65,8 @@ def http(url, dst=None, tries=14):
                 os.replace(dst + '.part', dst)
             return b
         except Exception as e:
-            if t == tries - 1: raise
+            code = getattr(e, 'code', None)
+            if t == tries - 1 or (code and 400 <= code < 500 and code not in (408, 429)): raise   # a refusal (401, 403, 404) never gets better by waiting: stop at once (it used to retry for 25 minutes per model)
             ra = getattr(e, 'headers', None) and e.headers.get('Retry-After')
             time.sleep(min(120, float(ra) if ra and ra.replace('.', '').isdigit() else 5 + 10 * t))
 

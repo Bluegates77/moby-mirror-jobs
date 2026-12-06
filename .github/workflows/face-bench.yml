@@ -23,6 +23,7 @@ jobs:
       - name: Download the pictures once (the shards reuse them, so Hugging Face is not asked 20 times)
         env:
           FB_WORK: ${{ github.workspace }}/work
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}   # read access to our gated copy of the converted EdgeFace models; sent only to huggingface.co
         run: python scripts/face_bench/bench.py prepare --models edgeface_xxs
       - run: tar -C work -cf data.tar data
       - uses: actions/upload-artifact@v4
@@ -52,6 +53,7 @@ jobs:
       - name: Run this shard
         env:
           FB_WORK: ${{ github.workspace }}/work
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}   # read access to our gated copy of the converted EdgeFace models; sent only to huggingface.co
         run: python scripts/face_bench/bench.py run --shard ${{ matrix.shard }} --of 20 --out shard_${{ matrix.shard }}.json
       - uses: actions/upload-artifact@v4
         if: always()
