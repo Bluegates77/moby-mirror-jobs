@@ -125,11 +125,12 @@ def read112(p):
 
 
 def bag_indices():
-    """The mixed bag: 260 identities with 6..8 pictures each (cross-pose, CPLFW) + 300 identities with 1 picture (the one-offs of any real photo library)."""
+    """The mixed bag: up to 260 identities with 3..8 pictures each (cross-pose, CPLFW) + 300 identities with 1 picture (the one-offs of any real photo library)."""
     d = load_ds('cplfw'); rng = np.random.RandomState(SEED)
     by = {}
     for i, n in enumerate(d['ident']): by.setdefault(n, []).append(i)
-    multi = sorted(k for k, v in by.items() if len(v) >= 6); single = sorted(k for k, v in by.items() if len(v) == 1)
+    multi = sorted(k for k, v in by.items() if len(v) >= 3); single = sorted(k for k, v in by.items() if len(v) == 1)
+    if len(multi) < 20: raise RuntimeError('mixed bag: only %d identities with 3+ pictures; the group test would be empty' % len(multi))
     pm = [multi[i] for i in rng.permutation(len(multi))[:260]]; ps = [single[i] for i in rng.permutation(len(single))[:300]]
     idx = []
     for k in pm: idx += sorted(rng.permutation(by[k])[:8].tolist())
