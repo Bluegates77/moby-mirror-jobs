@@ -1,0 +1,80 @@
+name: face hard test
+# The hard public tests (CFP-FP, AgeDB-30, IJB-A) for the strongest face models. Started by hand only.
+on:
+  workflow_dispatch:
+    inputs:
+      splits:
+        description: 'IJB-A splits to use (1 to 10)'
+        required: false
+        default: '3'
+permissions:
+  contents: read
+jobs:
+  data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q numpy opencv-python-headless onnxruntime pillow pyarrow
+      - name: Download and prepare the three test sets once
+        env:
+          FB_WORK: ${{ github.workspace }}/work
+        run: python scripts/face_bench/hard.py data --splits ${{ inputs.splits || '3' }}
+      - run: |
+          rm -rf work/hard/ijba_repo work/hard/*.parquet
+          tar -C work -cf data.tar hard
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hard-data
+          path: data.tar
+          compression-level: 0
+  model:
+    needs: data
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [lvface_b, lvface_s, adaface_ir101, adaface_ir50, glint360k_r100, w600k_r50, edgeface_base, sface]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q numpy opencv-python-headless onnxruntime pillow pyarrow
+      - uses: actions/download-artifact@v4
+        with:
+          name: hard-data
+      - run: mkdir -p work && tar -C work -xf data.tar
+      - name: Run this model
+        env:
+          FB_WORK: ${{ github.workspace }}/work
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}   # read access to our gated copy of the converted EdgeFace models; sent only to huggingface.co
+        run: python scripts/face_bench/hard.py run --model ${{ matrix.model }} --out hard_${{ matrix.model }}.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hard-${{ matrix.model }}
+          path: hard_${{ matrix.model }}.json
+  merge:
+    needs: model
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q numpy opencv-python-headless onnxruntime pillow pyarrow
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: hard-*
+          merge-multiple: true
+      - run: python scripts/face_bench/hard.py merge 'hard_*.json' --out-dir out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: face-hard-results
+          path: out
