@@ -37,6 +37,7 @@ jobs:
           U="$(printf %s "$SUPABASE_DB_URL" | tr -d '\r\n \t')"
           psql "$U" -v ON_ERROR_STOP=1 <<SQL
           begin;
+          set local statement_timeout = 0;
           create temp table _b (id text, name text, domain text, type text, status text, aliases text, reserves text, source text, added_at text) on commit drop;
           \copy _b (id, name, domain, type, status, aliases, reserves, source, added_at) from 'institutions.csv' with (format csv, header true)
           with ins as (
