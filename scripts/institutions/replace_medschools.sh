@@ -18,7 +18,7 @@ with d1 as (delete from public.institutions where type in ('corporation','govern
 select (select count(*) from d1) as removed_corp_gov, (select count(*) from d2) as removed_old_med_schools;
 with ins as (
   insert into public.institutions (name, domain, type, aliases, reserves, source)
-  select i.name, i.domain, 'academic', coalesce(string_to_array(nullif(i.aliases,''),'|'),'{}'), i.reserves='t', i.source from _in i
+  select i.name, i.domain, 'academic', '{}', i.reserves='t', i.source from _in i
   where not exists (select 1 from public.institutions x where x.domain=i.domain and x.type='academic')
   on conflict do nothing returning source)
 select source, count(*) as added from ins group by source;

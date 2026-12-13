@@ -13,3 +13,5 @@
 Run by hand: Actions > "Build institution names from public data". Tick "load" to add the new rows to the site database (needs the repository secret `SUPABASE_DB_URL`). The load only adds; it never changes or removes a row that is already there.
 
 Reserving rule: a name reserves only when its letters number 7 or more (6 for journals) and it is not a generic word, so ordinary names such as "mercy" or "hope" stay free. Seed rows always reserve.
+
+**2026-12-13:** aliases are no longer used. The builder may still write an `aliases` column, but every loader ignores it (the site stores an empty list). Look-alike names are caught by the site's own typography fold, so there is nothing to list here.

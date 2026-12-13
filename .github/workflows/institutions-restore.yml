@@ -42,7 +42,7 @@ jobs:
           \copy _b (id, name, domain, type, status, aliases, reserves, source, added_at) from 'institutions.csv' with (format csv, header true)
           with ins as (
             insert into public.institutions (name, domain, type, status, aliases, reserves, source)
-            select name, nullif(domain,''), type, status, coalesce(nullif(aliases,'')::text[], '{}'), reserves in ('t','true'), source from _b
+            select name, nullif(domain,''), type, status, '{}', reserves in ('t','true'), source from _b
             where type in ('academic','hospital','healthcare','journal') or (type='science' and source in ('seed','staff'))
             on conflict do nothing returning type)
           select type, count(*) as added from ins group by type order by type;

@@ -12,7 +12,7 @@ create temp table _inst_in (name text, domain text, type text, aliases text, res
 \copy _inst_in from '$INSTITUTIONS_CSV' with (format csv, header true)
 with ins as (
   insert into public.institutions (name, domain, type, aliases, reserves, source)
-  select i.name, case when i.domain <> '' and not exists (select 1 from public.institutions x where x.domain = i.domain and x.type = i.type) then i.domain end, i.type, coalesce(string_to_array(nullif(i.aliases, ''), '|'), '{}'), i.reserves = 't', i.source from _inst_in i
+  select i.name, case when i.domain <> '' and not exists (select 1 from public.institutions x where x.domain = i.domain and x.type = i.type) then i.domain end, i.type, '{}', i.reserves = 't', i.source from _inst_in i
   where i.type in ('hospital','healthcare','corporation','government','journal','science')
   on conflict do nothing returning type
 )
