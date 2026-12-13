@@ -1,0 +1,37 @@
+name: Copy the institutions table to Hugging Face
+# By hand only. Exports the site's institutions table (names, domains, types, aliases; NOT owner ids or requests) and uploads it to the public dataset repo as a dated copy.
+on:
+  workflow_dispatch:
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q huggingface_hub
+      - name: Export
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          sudo apt-get install -y -q postgresql-client >/dev/null
+          URL="$(printf %s "$SUPABASE_DB_URL" | tr -d '\r\n \t')"
+          psql "$URL" -v ON_ERROR_STOP=1 -c "\copy (select id, name, domain, type, status, aliases, reserves, source, added_at from public.institutions order by id) to 'institutions.csv' with (format csv, header true)"
+          wc -l institutions.csv; gzip -k institutions.csv; sha256sum institutions.csv.gz | tee institutions.sha256
+      - name: Upload and verify
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python3 - <<'P'
+          import os, hashlib, datetime
+          from huggingface_hub import HfApi, hf_hub_download
+          R = "Middle-child/moby-public-assets"; D = "datasets/institutions-backup/" + datetime.date.today().isoformat()
+          a = HfApi(token=os.environ["HF_TOKEN"])
+          a.upload_file(path_or_fileobj="institutions.csv.gz", path_in_repo=D + "/institutions.csv.gz", repo_id=R, repo_type="dataset", commit_message="institutions table copy")
+          open("NOTE.md", "w").write("Copy of the study site's institutions table (names, domains, types, aliases, source). Built from ROR (CC0), NLM journal list (US government work), DOAJ (CC0), Wikidata (CC0), Hipo university-domains-list (MIT) and hand-written rows. Class: commercial-ok.\nSHA-256 of the .gz: " + open("institutions.sha256").read())
+          a.upload_file(path_or_fileobj="NOTE.md", path_in_repo=D + "/NOTE.md", repo_id=R, repo_type="dataset", commit_message="institutions copy note")
+          p = hf_hub_download(R, D + "/institutions.csv.gz", repo_type="dataset", token=os.environ["HF_TOKEN"], force_download=True)
+          h = lambda f: hashlib.sha256(open(f, "rb").read()).hexdigest()
+          ok = h(p) == h("institutions.csv.gz"); print("upload verified", ok); assert ok
+          P
