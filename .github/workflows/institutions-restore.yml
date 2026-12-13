@@ -1,0 +1,50 @@
+name: Restore institutions from the Hugging Face copy (medical scope)
+# By hand only. Reads the dated copy made by "institutions-backup" and loads: all schools (hipo, seed, staff), hospitals,
+# health organisations, journals, and the hand-written seed science bodies. Companies, governments and the other science bodies are NOT loaded.
+# Adds only (on conflict do nothing). Needs repository secrets SUPABASE_DB_URL and HF_TOKEN.
+on:
+  workflow_dispatch:
+    inputs:
+      folder_date:
+        description: 'Date of the copy (YYYY-MM-DD)'
+        default: '2026-12-13'
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download the copy
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          D: ${{ inputs.folder_date }}
+        run: |
+          pip install -q huggingface_hub
+          python3 - <<'PY'
+          import os, gzip, shutil
+          from huggingface_hub import hf_hub_download
+          p = hf_hub_download("Middle-child/moby-public-assets", "datasets/institutions-backup/" + os.environ["D"] + "/institutions.csv.gz", repo_type="dataset", token=os.environ["HF_TOKEN"])
+          with gzip.open(p) as a, open("institutions.csv", "wb") as b: shutil.copyfileobj(a, b)
+          PY
+          wc -l institutions.csv
+      - name: Load
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          sudo apt-get install -y -q postgresql-client >/dev/null
+          U="$(printf %s "$SUPABASE_DB_URL" | tr -d '\r\n \t')"
+          psql "$U" -v ON_ERROR_STOP=1 <<SQL
+          begin;
+          create temp table _b (id text, name text, domain text, type text, status text, aliases text, reserves text, source text, added_at text) on commit drop;
+          \copy _b (id, name, domain, type, status, aliases, reserves, source, added_at) from 'institutions.csv' with (format csv, header true)
+          with ins as (
+            insert into public.institutions (name, domain, type, status, aliases, reserves, source)
+            select name, nullif(domain,''), type, status, coalesce(nullif(aliases,'')::text[], '{}'), reserves in ('t','true'), source from _b
+            where type in ('academic','hospital','healthcare','journal') or (type='science' and source in ('seed','staff'))
+            on conflict do nothing returning type)
+          select type, count(*) as added from ins group by type order by type;
+          commit;
+          select type, count(*) total, count(domain) with_domain, count(*) filter (where reserves) reserving from public.institutions group by type order by type;
+          SQL
