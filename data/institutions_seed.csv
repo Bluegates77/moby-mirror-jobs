@@ -1,0 +1,31 @@
+name,domain,type,aliases
+Educational Commission for Foreign Medical Graduates,ecfmg.org,science,ECFMG
+Electronic Residency Application Service,aamc.org,science,ERAS|eras
+National Board of Medical Examiners,nbme.org,science,NBME|nbme
+United States Medical Licensing Examination,usmle.org,science,USMLE|usmle
+Association of American Medical Colleges,aamc.org,science,AAMC|aamc
+Accreditation Council for Graduate Medical Education,acgme.org,science,ACGME|acgme
+National Resident Matching Program,nrmp.org,science,NRMP|nrmp|thematch
+Federation of State Medical Boards,fsmb.org,science,FSMB|fsmb
+American Medical Association,ama-assn.org,science,AMA
+American Association of Colleges of Nursing,aacnnursing.org,science,AACN
+Doctors Without Borders,msf.org,healthcare,MSF|medecinssansfrontieres|doctorswithoutborders
+World Health Organization,who.int,healthcare,WHO|worldhealthorganization
+Centers for Disease Control and Prevention,cdc.gov,government,CDC
+National Institutes of Health,nih.gov,government,NIH
+Food and Drug Administration,fda.gov,government,FDA
+National Library of Medicine,nlm.nih.gov,government,NLM
+Mayo Clinic,mayoclinic.org,hospital,mayo
+Cleveland Clinic,clevelandclinic.org,hospital,
+Johns Hopkins Hospital,hopkinsmedicine.org,hospital,
+Massachusetts General Hospital,massgeneral.org,hospital,MGH
+Zenith Bank,zenithbank.com,corporation,zenith|zenithbank
+Amazon,amazon.com,corporation,amazon|amazoncom
+Google,google.com,corporation,google|alphabet
+Microsoft,microsoft.com,corporation,microsoft
+Apple,apple.com,corporation,apple
+Meta Platforms,meta.com,corporation,meta|facebook
+OpenAI,openai.com,corporation,openai
+Anthropic,anthropic.com,corporation,anthropic|claude
+Federal Republic of Nigeria,nigeria.gov.ng,government,nigeria|ng|naija
+United States of America,usa.gov,government,usa|us|america|unitedstates
