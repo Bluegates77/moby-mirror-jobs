@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Builds institutions.csv (name, domain, type, aliases, reserves, source) from PUBLIC open datasets, for the study site's reserved-names table.
 Sources (each licence read from the publisher's own page, 2026-12-13):
-  ror      ROR data dump on Zenodo, CC0 (hospitals, health bodies, companies, governments, research societies; countries are taken from its locations)
+  ror      ROR data dump on Zenodo, CC0 (hospitals, health bodies, research societies, and medical-type schools with their domains)
   nlm      NLM journal list J_Medline.txt, a US-government work (free to use, acknowledge NLM)
   doaj     DOAJ journal metadata, CC0 waiver
-  wikidata large companies (500+ employees at least 5000), Wikidata is CC0
-  seed     data/institutions_seed.csv, written by hand (public facts: names of exam bodies, agencies, big companies)
+  wikidata medical schools (class Q494230 with a website), Wikidata is CC0
+  seed     data/institutions_seed.csv, written by hand (public facts: names of exam bodies and health agencies)
 Nothing private is read. Output goes to the folder given as argument 1 (default ./out).  Network: only the public hosts above."""
 import csv, io, json, os, re, sys, urllib.parse, urllib.request, zipfile
 from urllib.parse import urlparse
@@ -71,6 +71,8 @@ def add(name, typ, domain=None, aliases=(), source='', need=7, force=None):
 # ---------- seed (hand-written, always wins on reserves) ----------
 with open(os.path.join(HERE, '..', '..', 'data', 'institutions_seed.csv'), newline='', encoding='utf-8') as f:
     for r in csv.DictReader(f):
+        if r['type'] in ('corporation', 'government'):   # owner's call 2026-12-13: no companies, no governments
+            continue
         add(r['name'], r['type'], host(r['domain']) if r['domain'] else None, [a for a in r['aliases'].split('|') if a], 'seed', force=True)
 print('seed', len(rows), flush=True)
 
@@ -82,6 +84,7 @@ z = zipfile.ZipFile(io.BytesIO(get(fn['links']['self'])))
 jn = [n for n in z.namelist() if n.endswith('.json')][0]
 ror = json.loads(z.read(jn))
 print('ror', fn['key'], len(ror), flush=True)
+MEDSCH = re.compile(r'medic|dental|dentist|orthop|osteopath|health scien|school of nursing|faculty of nursing|college of nursing|pharmac|veterinar|physician|surgeon', re.I)
 HOSP = re.compile(r'hospital|medical cent|clinic|infirmary|sanatorium|hospice', re.I)
 SCI = re.compile(r'society|association|academy|council|board|foundation|institute|federation|organi[sz]ation|collaborat|alliance|network|consortium|college of', re.I)
 countries = {}
@@ -105,10 +108,8 @@ for o in ror:
     typ = None
     if 'healthcare' in t:
         typ = 'hospital' if HOSP.search(disp) else 'healthcare'
-    elif 'government' in t:
-        typ = 'government'
-    elif 'company' in t:
-        typ = 'corporation'
+    elif 'education' in t and MEDSCH.search(disp):
+        typ = 'academic'
     elif t & {'nonprofit', 'funder', 'archive'} and SCI.search(disp):
         typ = 'science'
     for loc in o.get('locations', []):
@@ -128,10 +129,7 @@ for o in ror:
                 if dom: break
     al = [n['value'] for n in names if n['value'] != disp and ('alias' in n['types'] or ('label' in n['types'] and n.get('lang') in (None, 'en'))) and len(letters(n['value'])) >= 6]
     al += [n['value'] for n in names if 'acronym' in n['types'] and typ in ('government', 'healthcare', 'hospital', 'science') and len(letters(n['value'])) >= 4]
-    add(strip_country(disp), typ, dom, al, 'ror')
-extra = {'US': ['usa', 'unitedstates', 'america'], 'GB': ['uk', 'britain', 'greatbritain'], 'AE': ['uae'], 'CD': ['drc'], 'NG': ['ng']}
-for cc, cn in countries.items():
-    add(cn, 'government', None, [cc.lower()] + extra.get(cc, []), 'ror-country', need=4)
+    add(strip_country(disp), typ, dom, al, 'ror-med' if typ == 'academic' else 'ror')
 print('after ror', len(rows), flush=True)
 
 # ---------- NLM ----------
@@ -152,9 +150,9 @@ for r in csv.DictReader(io.StringIO(get('https://doaj.org/csv').decode('utf-8', 
     add(r.get('Journal title'), 'journal', host(r.get('Journal URL') or ''), [r.get('Alternative title') or ''], 'doaj', need=6)
 print('doaj added', len(rows) - n0, flush=True)
 
-# ---------- Wikidata: big companies ----------
-q = '''SELECT ?c ?cLabel (MAX(?e) AS ?emp) (SAMPLE(?w) AS ?site) WHERE {
-  ?c wdt:P31/wdt:P279* wd:Q4830453 ; wdt:P1128 ?e ; wdt:P856 ?w . FILTER(?e >= 5000)
+# ---------- Wikidata: medical schools (CC0) ----------
+q = '''SELECT ?c ?cLabel (SAMPLE(?w) AS ?site) WHERE {
+  ?c wdt:P31/wdt:P279* wd:Q494230 ; wdt:P856 ?w .
   SERVICE wikibase:label { bd:serviceParam wikibase:language "en". } } GROUP BY ?c ?cLabel LIMIT 20000'''
 try:
     j = json.loads(get('https://query.wikidata.org/sparql?format=json&query=' + urllib.parse.quote(q), timeout=120))
@@ -162,9 +160,9 @@ try:
     for b in j['results']['bindings']:
         nm = b['cLabel']['value']
         if not re.match(r'^Q\d+$', nm):
-            add(nm, 'corporation', host(b['site']['value']), [], 'wikidata')
-    print('wikidata added', len(rows) - n0, flush=True)
-except Exception as e:   # a slow public endpoint must not stop the other sources
+            add(nm, 'academic', host(b['site']['value']), [], 'wikidata-med')
+    print('wikidata medical schools added', len(rows) - n0, flush=True)
+except Exception as e:
     print('wikidata skipped:', repr(e)[:200], flush=True)
 
 # ---------- write ----------

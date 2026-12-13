@@ -9,6 +9,10 @@ on:
         description: 'Also load the new rows into the site database'
         type: boolean
         default: false
+      replace_medschools:
+        description: 'Remove companies and governments, swap the old medical schools for the new registry (one transaction)'
+        type: boolean
+        default: false
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -34,3 +38,12 @@ jobs:
           test -n "$SUPABASE_DB_URL" || { echo "SUPABASE_DB_URL is not set in this repository's secrets"; exit 1; }
           sudo apt-get install -y -q postgresql-client >/dev/null
           bash scripts/institutions/load.sh
+      - name: Replace medical schools (one transaction)
+        if: ${{ inputs.replace_medschools }}
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          INSTITUTIONS_CSV: ${{ github.workspace }}/out/institutions.csv
+        run: |
+          test -n "$SUPABASE_DB_URL" || { echo "SUPABASE_DB_URL is not set"; exit 1; }
+          sudo apt-get install -y -q postgresql-client >/dev/null
+          bash scripts/institutions/replace_medschools.sh
