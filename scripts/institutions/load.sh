@@ -5,6 +5,7 @@
 #   INSTITUTIONS_CSV  path to the csv
 set -euo pipefail
 : "${SUPABASE_DB_URL:?SUPABASE_DB_URL is not set}"; : "${INSTITUTIONS_CSV:?INSTITUTIONS_CSV is not set}"
+SUPABASE_DB_URL="$(printf %s "$SUPABASE_DB_URL" | tr -d '\r\n \t')"   # a secret pasted with a trailing line break would read as database "postgres<newline>"
 psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 <<SQL
 begin;
 create temp table _inst_in (name text, domain text, type text, aliases text, reserves text, source text) on commit drop;
