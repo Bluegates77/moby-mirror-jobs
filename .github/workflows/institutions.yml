@@ -19,7 +19,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Build institutions.csv
-        run: python3 scripts/institutions/build_institutions.py out | tee out/build.log
+        run: mkdir -p out && python3 scripts/institutions/build_institutions.py out | tee out/build.log
       - uses: actions/upload-artifact@v4
         with:
           name: institutions
