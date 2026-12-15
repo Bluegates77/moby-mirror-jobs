@@ -20,6 +20,8 @@ def typed(T, items):
 def pairs(T, prs, cap=120):
     """pair (label,value): correct only if the value's NEAREST label is its own, the label's NEAREST value is its own (mutual, strict, no ties) and they are within cap chars."""
     sp = []
+    allt = [norm(x) for p in prs for x in p]
+    prs = [(l, v) for l, v in prs if not any(norm(x) != o and norm(x) in o for x in (l, v) for o in allt)]   # a text that sits inside another cannot be located reliably: leave it out for every tool
     for l, v in prs:
         l, v = norm(l), norm(v); li, vi = T.find(l), T.find(v)
         sp.append(((li, li + len(l)) if li >= 0 else None, (vi, vi + len(v)) if vi >= 0 else None))
@@ -62,7 +64,8 @@ def table_text(T, grids):
     for g in grids:
         import collections as _c
         cnt = _c.Counter(norm(c) for row in g for c in row if c and norm(c)); uniq = {c for c, n in cnt.items() if n == 1}   # a repeated cell text cannot be located: leave it out of both sides
-        cells = [c for c in cnt if c in uniq]
+        cells = [c for c in cnt if c in uniq and not any(c != o and c in o for o in cnt)]   # a cell inside another cell's text cannot be located: leave out
+        uniq = set(cells)
         pos = {c: T.find(c) for c in cells}
         seq = sorted([c for c in cells if pos[c] >= 0], key=lambda c: pos[c]); nxt = {seq[i]: seq[i + 1] for i in range(len(seq) - 1)}
         for row in g:
