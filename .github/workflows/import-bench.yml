@@ -1,67 +1,67 @@
-name: Import bake-off (20 shards)
-# Generated documents (truth known) in many layouts; every tool must find dates, e-mails, links, phones, rows and bullets. Public tools only, no secrets.
-# Started by hand (Actions tab > Run workflow). Plan and licences: scripts/import_bench/PLAN.md
+name: import-bench
+# Bake-off of public file-reading tools on generated files with exactly known truth. Started by hand only. Results: job summary + artifact `merged`.
 on:
   workflow_dispatch:
     inputs:
-      n:
-        description: 'Documents to generate'
-        required: false
-        default: '800'
-permissions:
-  contents: read
+      n: { description: 'files to generate', default: '1200' }
+      timeout: { description: 'seconds per file per tool', default: '90' }
 jobs:
   data:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: pip install -q reportlab
-      - run: python scripts/import_bench/bench.py make --n ${{ inputs.n }} --dir work
-      - run: tar -cf data.tar work
+        with: { python-version: '3.11' }
+      - run: pip install reportlab xlsxwriter python-docx python-pptx openpyxl beautifulsoup4 lxml rapidfuzz pillow numpy python-bidi matplotlib pypdf pypdfium2
+      - run: sudo apt-get update -y && sudo apt-get install -y fonts-dejavu-core
+      - name: build corpus
+        run: python scripts/import_bench/run.py make --n "${{ inputs.n }}" --dir work
+      - name: self-test the scorer (must pass before any tool is judged)
+        run: python scripts/import_bench/selftest.py work
+      - run: tar czf corpus.tgz work
       - uses: actions/upload-artifact@v4
-        with:
-          name: bench-data
-          path: data.tar
-          compression-level: 0
+        with: { name: bench-data, path: corpus.tgz, retention-days: 3 }
   shard:
     needs: data
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     strategy:
       fail-fast: false
-      max-parallel: 20
-      matrix:
-        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
+      matrix: { shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: pip install -q pdfplumber pdfminer.six pypdf pypdfium2 pymupdf
+        with: { python-version: '3.11' }
       - uses: actions/download-artifact@v4
-        with:
-          name: bench-data
-      - run: tar -xf data.tar
-      - run: python scripts/import_bench/bench.py run --dir work --shard ${{ matrix.shard }} --of 20 --out shard_${{ matrix.shard }}.json
+        with: { name: bench-data }
+      - run: tar xzf corpus.tgz
+      - name: system tools
+        run: sudo apt-get update -y && sudo apt-get install -y pandoc tesseract-ocr fonts-dejavu-core
+      - name: libraries (each optional: a tool that fails to install is reported as missing, never hidden)
+        run: |
+          pip install reportlab xlsxwriter python-docx python-pptx openpyxl beautifulsoup4 lxml rapidfuzz pillow numpy python-bidi matplotlib pypdf pypdfium2 pandas
+          for p in pdfplumber pdfminer.six pymupdf pymupdf4llm "markitdown[all]" mammoth markdownify trafilatura markdown-it-py pytesseract rapidocr-onnxruntime; do pip install "$p" || echo "NOT INSTALLED $p"; done
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu || echo "NOT INSTALLED torch"
+          for p in docling easyocr "unstructured[docx,pptx,xlsx,md]"; do pip install "$p" || echo "NOT INSTALLED $p"; done
+          pip list 2>/dev/null | grep -i -E "pdfplumber|pdfminer|pypdf|pymupdf|markitdown|docling|unstructured|mammoth|markdownify|trafilatura|rapidocr|easyocr|tesseract" || true
+      - run: python scripts/import_bench/run.py run --dir work --shard ${{ matrix.shard }} --of 20 --out shard${{ matrix.shard }}.json --timeout "${{ inputs.timeout }}"
       - uses: actions/upload-artifact@v4
-        with:
-          name: shard-${{ matrix.shard }}
-          path: shard_${{ matrix.shard }}.json
+        with: { name: shard-${{ matrix.shard }}, path: shard${{ matrix.shard }}.json, retention-days: 3 }
   merge:
     needs: shard
+    if: always()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - run: pip install rapidfuzz
       - uses: actions/download-artifact@v4
-        with:
-          pattern: shard-*
-          merge-multiple: true
-      - run: python scripts/import_bench/bench.py merge shard_*.json | tee "$GITHUB_STEP_SUMMARY"
+        with: { name: bench-data }
+      - run: tar xzf corpus.tgz
+      - uses: actions/download-artifact@v4
+        with: { pattern: shard-*, path: shards, merge-multiple: true }
+      - run: pip install pdfplumber pdfminer.six pypdf pypdfium2 markitdown python-docx python-pptx openpyxl pandas beautifulsoup4 lxml markdownify
+      - run: python scripts/import_bench/run.py merge shards/*.json --dir work --out merged && cat merged/report.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
-        with:
-          name: merged
-          path: merged.json
+        with: { name: merged, path: merged, retention-days: 30 }
