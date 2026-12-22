@@ -4,7 +4,7 @@ Env: SRC = openi (PubMed Central figures through NLM Open-i) or commons (Wikimed
 Only images that carry an explicit Creative Commons or public-domain licence are kept. Each licence class gets its own folder:
 datasets/<src>-xray/<licence>/<region>/<health|disease>/<file>, with an INDEX.json per licence folder giving source page, author, licence and caption.
 Labels come from search words and captions, so nothing here is confirmed: a person must look at each image before it is shown."""
-import io, json, os, re, shutil, sys, time, urllib.error, urllib.parse, urllib.request, collections
+import io, json, os, re, shutil, sys, time, urllib.parse, urllib.request, collections
 from huggingface_hub import HfApi
 
 REPO = 'Middle-child/moby-public-assets'
@@ -138,17 +138,14 @@ def commons(query, words, state):
 
 
 def held(dest):
-    """Rows saved by earlier runs, so a stopped job carries on instead of starting again."""
-    rows = []
+    """Rows saved by earlier runs, so a stopped job carries on instead of starting again. Any error here stops the job: carrying on blind would overwrite the saved index with a shorter one."""
+    api = HfApi(); rows = []
     for lic in ('cc0-pd', 'cc-by', 'cc-by-sa', 'cc-by-nc', 'cc-by-nc-sa', 'cc-by-nc-nd'):
-        url = 'https://huggingface.co/datasets/%s/resolve/main/%s/%s/INDEX.json' % (REPO, dest, lic)
-        try:
-            data = urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=90).read()
-        except urllib.error.HTTPError as e:
-            if e.code == 404:
-                continue
-            raise  # never carry on blind: that would overwrite the saved index with a shorter one
-        rows += [(lic, r) for r in json.loads(data)]
+        name = '%s/%s/INDEX.json' % (dest, lic)
+        if not api.file_exists(REPO, name, repo_type='dataset'):
+            continue
+        with open(api.hf_hub_download(REPO, name, repo_type='dataset')) as f:
+            rows += [(lic, r) for r in json.load(f)]
     return rows
 
 
