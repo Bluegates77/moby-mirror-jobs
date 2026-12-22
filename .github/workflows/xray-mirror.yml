@@ -1,0 +1,78 @@
+name: Copy open X-ray datasets and images
+# Each dataset's licence is re-read from its record before copying; files are checksum-verified. Started by hand. The write token is the repository secret HF_TOKEN.
+on:
+  workflow_dispatch:
+    inputs:
+      keys:
+        description: 'JSON list of dataset keys (see scripts/xray_mirror.py)'
+        default: '["grazpedwri-dx","pediashf-dx","orthofrac-xr","btxrd","kub-stonex","aariz-ceph","mtddh","dmid-mammography","mias-mammography","arcade-coronary","dias-dsa","cervspine-csxa500","denpar-periapical","dental-panoramic-14","dentex","spine-kauh","spondylolisthesis-landmarks","knee-kl","knee-osteoporosis","kermany-paediatric-chest"]'
+      harvest:
+        description: 'JSON list of image sources to harvest'
+        default: '["openi","commons"]'
+      dry:
+        description: '1 = check only, upload nothing'
+        default: '0'
+permissions:
+  contents: read
+jobs:
+  dataset:
+    if: inputs.keys != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        key: ${{ fromJSON(inputs.keys) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q huggingface_hub
+      - run: sudo mkdir -p /mnt/work && sudo chown "$USER" /mnt/work
+      - name: Copy and verify
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_HOME: /mnt/work/hf
+          TMPDIR: /mnt/work
+          WORK: /mnt/work/x
+          KEY: ${{ matrix.key }}
+          DRY: ${{ inputs.dry }}
+        run: df -h / /mnt && python scripts/xray_mirror.py
+  harvest:
+    if: inputs.harvest != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        src: ${{ fromJSON(inputs.harvest) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q huggingface_hub
+      - name: Collect licensed radiographs
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          SRC: ${{ matrix.src }}
+          DRY: ${{ inputs.dry }}
+        run: python scripts/xray_harvest.py
+  licences:
+    needs: [dataset, harvest]
+    if: always() && inputs.dry != '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q huggingface_hub
+      - name: Record licence classes
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          KEY: licences
+        run: python scripts/xray_mirror.py
