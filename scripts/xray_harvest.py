@@ -4,7 +4,7 @@ Env: SRC = openi (PubMed Central figures through NLM Open-i) or commons (Wikimed
 Only images that carry an explicit Creative Commons or public-domain licence are kept. Each licence class gets its own folder:
 datasets/<src>-xray/<licence>/<region>/<health|disease>/<file>, with an INDEX.json per licence folder giving source page, author, licence and caption.
 Labels come from search words and captions, so nothing here is confirmed: a person must look at each image before it is shown."""
-import io, json, os, re, shutil, sys, time, urllib.parse, urllib.request, collections
+import io, json, os, re, shutil, sys, time, urllib.error, urllib.parse, urllib.request, collections
 from huggingface_hub import HfApi
 
 REPO = 'Middle-child/moby-public-assets'
@@ -72,7 +72,11 @@ def fetch(url, binary=False, tries=6):
             data = urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=90).read()
             return data if binary else json.loads(data)
         except Exception as e:
-            time.sleep(8 * (i + 1)); err = e
+            err = e; wait = 8 * (i + 1)
+            if getattr(e, 'code', None) == 429:  # the site asks us to slow down: wait as long as it says
+                after = str(e.headers.get('Retry-After') or '')
+                wait = min(int(after), 300) if after.isdigit() else 60 * (i + 1)
+            time.sleep(wait)
     print('  gave up', url[:120], err, flush=True)
     return None
 
@@ -117,7 +121,7 @@ def commons(query, words, state):
     searches = ['%s X-ray' % q, '%s radiograph' % q] if state == 'disease' else ['normal %s X-ray' % q, '%s X-ray Häggström' % q]
     for s in searches:
         p = dict(action='query', format='json', generator='search', gsrnamespace=6, gsrlimit=50, gsrsearch=s + ' filetype:bitmap',
-                 prop='imageinfo', iiprop='url|extmetadata|size', iiurlwidth=1600)
+                 prop='imageinfo', iiprop='url|extmetadata|size', iiurlwidth=1920)  # one of Wikimedia's standard widths
         j = fetch('https://commons.wikimedia.org/w/api.php?' + urllib.parse.urlencode(p))
         time.sleep(2)
         for x in sorted(((j or {}).get('query', {}).get('pages', {})).values(), key=lambda v: v.get('index', 0)):
@@ -133,17 +137,54 @@ def commons(query, words, state):
                        page=ii.get('descriptionurl'), author=val('Artist'), title=x.get('title'), caption=val('ImageDescription')[:900], query=s)
 
 
+def held(dest):
+    """Rows saved by earlier runs, so a stopped job carries on instead of starting again."""
+    rows = []
+    for lic in ('cc0-pd', 'cc-by', 'cc-by-sa', 'cc-by-nc', 'cc-by-nc-sa', 'cc-by-nc-nd'):
+        url = 'https://huggingface.co/datasets/%s/resolve/main/%s/%s/INDEX.json' % (REPO, dest, lic)
+        try:
+            data = urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=90).read()
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                continue
+            raise  # never carry on blind: that would overwrite the saved index with a shorter one
+        rows += [(lic, r) for r in json.loads(data)]
+    return rows
+
+
+def save(src, out, dest, index, counts, regions):
+    for lic, rows in index.items():
+        os.makedirs(os.path.join(out, lic), exist_ok=True)
+        with open(os.path.join(out, lic, 'INDEX.json'), 'w') as f:
+            json.dump(rows, f, indent=1, ensure_ascii=False)
+        with open(os.path.join(out, lic, 'CREDITS.txt'), 'w') as f:
+            f.write('Each image keeps its own author and licence: see INDEX.json (source page, author, licence link).\nLicence class of this folder: %s. Labels come from search words and captions and have not been reviewed by a person.\n' % lic)
+    with open(os.path.join(out, 'SUMMARY.json'), 'w') as f:
+        json.dump({r: {s: counts[r, s] for s in ('health', 'disease')} for r in regions}, f, indent=1)
+    HfApi().upload_folder(repo_id=REPO, repo_type='dataset', folder_path=out, path_in_repo=dest, commit_message='%s radiographs by region, licence folders' % src)
+
+
 def main():
     src = os.environ['SRC']; search = {'openi': openi, 'commons': commons}[src]
     only = set(filter(None, os.environ.get('ONLY', '').split(',')))
+    dry = os.environ.get('DRY') == '1'
     out = os.environ.get('WORK', '/tmp/harvest'); shutil.rmtree(out, ignore_errors=True)
+    dest = 'datasets/%s-xray' % src
+    pause = 5 if src == 'commons' else 0.7
     index = collections.defaultdict(list); counts = collections.Counter(); seen = set()
+    for lic, row in held(dest):
+        index[lic].append(row); counts[row['region'], row['state']] += 1; seen.add(row['url'])
+    print('already held', len(seen), flush=True)
+    regions = list(R)
+    start = last = time.time(); unsaved = 0
     for region, (words, health, disease) in R.items():
         if only and region not in only:
             continue
+        if time.time() - start > 5 * 3600:  # leave before the job limit; the next run carries on
+            print('time is up before', region, flush=True); break
         for state, queries in (('health', health), ('disease', disease)):
             qs = [q for q in queries.split('|') if q]
-            if not qs:
+            if not qs or counts[region, state] >= PER:
                 continue
             found = [list(search(q, words, state)) for q in qs]
             # round robin over the searches, so one common condition cannot fill the whole cell
@@ -155,9 +196,9 @@ def main():
                     if it['url'] in seen:
                         continue
                     seen.add(it['url'])
-                    if os.environ.get('DRY') == '1':
+                    if dry:
                         counts[region, state] += 1; continue
-                    data = fetch(it['url'], binary=True, tries=3); time.sleep(0.7)
+                    data = fetch(it['url'], binary=True, tries=3); time.sleep(pause)
                     if not data or len(data) < 4000 or not (data[:2] == b'\xff\xd8' or data[:4] in (b'\x89PNG', b'GIF8')):
                         continue
                     ext = '.jpg' if data[:2] == b'\xff\xd8' else '.png' if data[:4] == b'\x89PNG' else '.gif'
@@ -165,24 +206,18 @@ def main():
                     path = os.path.join(out, it['licence'], rel); os.makedirs(os.path.dirname(path), exist_ok=True)
                     open(path, 'wb').write(data)
                     index[it['licence']].append(dict(it, file=rel, region=region, state=state, bytes=len(data), reviewed=False))
-                    counts[region, state] += 1
+                    counts[region, state] += 1; unsaved += 1
+                    if unsaved and time.time() - last > 600:
+                        save(src, out, dest, index, counts, regions); last = time.time(); unsaved = 0
+                        print('saved', sum(map(len, index.values())), flush=True)
             print('%-24s %-8s %d' % (region, state, counts[region, state]), flush=True)
-    summary = {r: {s: counts[r, s] for s in ('health', 'disease')} for r in R if not only or r in only}
     print('TOTAL', sum(counts.values()))
-    if os.environ.get('DRY') == '1':
+    if dry:
         return
     if not index:
         sys.exit('nothing collected')
-    for lic, rows in index.items():
-        with open(os.path.join(out, lic, 'INDEX.json'), 'w') as f:
-            json.dump(rows, f, indent=1, ensure_ascii=False)
-        with open(os.path.join(out, lic, 'CREDITS.txt'), 'w') as f:
-            f.write('Each image keeps its own author and licence: see INDEX.json (source page, author, licence link).\nLicence class of this folder: %s. Labels come from search words and captions and have not been reviewed by a person.\n' % lic)
-    with open(os.path.join(out, 'SUMMARY.json'), 'w') as f:
-        json.dump(summary, f, indent=1)
-    api = HfApi(); dest = 'datasets/%s-xray' % src
-    api.upload_folder(repo_id=REPO, repo_type='dataset', folder_path=out, path_in_repo=dest, commit_message='%s radiographs by region, licence folders' % src)
-    mine = {f.path[len(dest) + 1:]: f.size for f in api.list_repo_tree(REPO, path_in_repo=dest, repo_type='dataset', recursive=True) if hasattr(f, 'size')}
+    save(src, out, dest, index, counts, regions)
+    mine = {f.path[len(dest) + 1:]: f.size for f in HfApi().list_repo_tree(REPO, path_in_repo=dest, repo_type='dataset', recursive=True) if hasattr(f, 'size')}
     bad = [r['file'] for lic, rows in index.items() for r in rows if mine.get(lic + '/' + r['file']) != r['bytes']]
     if bad:
         sys.exit('upload check failed: %d' % len(bad))
