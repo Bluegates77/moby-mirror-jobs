@@ -202,6 +202,8 @@ def licences():
             dest = 'datasets/%s/%s' % (src, folder)
             if ours(api, dest):
                 lines[dest] = dict(path=dest, licence_class=cls, licence=licname + ', per image (see INDEX.json)', note=label + '; each image keeps its own author and licence; not yet reviewed by a person')
+    # a line that reached the project's copy of this file but not the one in the Hugging Face repo
+    lines.setdefault('moby-models/noise/dfn3', dict(path='moby-models/noise/dfn3', licence_class=COND, licence='MIT OR Apache-2.0 (DeepFilterNet, Hendrik Schroeter)', note='Studio Pro: our own fast engine built from the official source, plus the official weights; keep the licence notice'))
     doc['folders'] = sorted(lines.values(), key=lambda f: f['path']); doc['updated'] = str(datetime.date.today())
     api.upload_file(path_or_fileobj=io.BytesIO((json.dumps(doc, indent=1) + '\n').encode()), path_in_repo='LICENCE_CLASSES.json', repo_id=REPO, repo_type='dataset', commit_message='licence classes: X-ray sources')
     print('licence lines', len(doc['folders']))
