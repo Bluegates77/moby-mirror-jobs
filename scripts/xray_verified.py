@@ -28,8 +28,8 @@ SETS = {
         'thoracic radiologists (RSNA and Society of Thoracic Radiology)', True, 'chest radiographs: normal, lung opacity (pneumonia), other abnormality',
         terms='https://www.rsna.org/-/media/files/rsna/education/ai-resources-and-training/ai-image-challenge/pneumonia-detection-challenge-terms-of-use-and-attribution.pdf',
         terms_must='commercial or non-commercial'),
-    'chestx-det': S('hfrepo', 'natealberti/ChestX-Det', 'Apache-2.0 (annotations, Deepwise AILab); NIH images: no restrictions, attribution', COND,
-        'three board-certified radiologists', True, 'NIH chest radiographs with 13 findings marked'),
+    # ChestX-Det (a Hugging Face copy) is left out on purpose: its copy's masks do not line up with its pictures
+    # (films marked as having nothing show effusions and tubes), so its labels cannot be trusted.
     'nih-radiologist-boxes': S('nihboxes', 'datasets/nih-chestxray14', 'NIH: no restrictions, attribution', COND,
         'a board-certified radiologist drew the boxes (NIH BBox_List_2017)', False, 'NIH chest radiographs that carry a radiologist-drawn box'),
     'tbx11k': S('gdrive', '1r-oNYTPiPCOUzSjChjCIYTdkjBTugqxR', CCBY, OK,
