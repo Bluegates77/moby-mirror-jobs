@@ -1,0 +1,68 @@
+name: Copy professionally checked X-ray datasets
+# Each licence is re-read from its source before copying; files are checked after download and after upload.
+# Started by hand. The write token is the repository secret HF_TOKEN.
+on:
+  workflow_dispatch:
+    inputs:
+      keys:
+        description: 'JSON list of dataset keys (see scripts/xray_verified.py)'
+        required: true
+      dry:
+        description: '1 = check only, upload nothing'
+        default: '0'
+      parallel:
+        description: 'how many at once (Hugging Face allows 128 commits an hour)'
+        default: '4'
+permissions:
+  contents: read
+jobs:
+  dataset:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(inputs.parallel) }}
+      matrix:
+        key: ${{ fromJSON(inputs.keys) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q huggingface_hub gdown
+      - name: Make room
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost &
+          sudo mkdir -p /mnt/work && sudo chown "$USER" /mnt/work
+          sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils p7zip-full >/dev/null
+      - name: Transfer tool for the one collection that needs it
+        if: matrix.key == 'cdd-cesm' && inputs.dry != '1'
+        run: sudo gem install aspera-cli --no-document && ascli config ascp install
+      - name: Copy and verify
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_HOME: /mnt/work/hf
+          TMPDIR: /mnt/work
+          WORK: /mnt/work/x
+          KEY: ${{ matrix.key }}
+          DRY: ${{ inputs.dry }}
+          PYTHONPATH: scripts
+          HF_XET_CHUNK_CACHE_SIZE_BYTES: '0'
+        run: df -h / /mnt && python scripts/xray_verified.py
+  licences:
+    needs: dataset
+    if: always() && inputs.dry != '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q huggingface_hub
+      - name: Record licence classes
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          KEY: licences
+          PYTHONPATH: scripts
+        run: python scripts/xray_verified.py
