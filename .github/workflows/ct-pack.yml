@@ -1,0 +1,48 @@
+name: Pack checked CT cases for the site
+# Reads medically checked CT sets from the dataset and writes small packed volumes to the open site-files dataset.
+# Started by hand. The token is the repository secret HF_TOKEN.
+on:
+  workflow_dispatch:
+    inputs:
+      keys:
+        description: 'JSON list: totalseg, msd-lung, msd-liver, msd-pancreas, msd-colon, cpaisd, kidneyct, adrenal, sarcoma'
+        required: true
+      dry:
+        description: '1 = build and show the check pictures, upload nothing to the dataset'
+        default: '0'
+permissions:
+  contents: read
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        key: ${{ fromJSON(inputs.keys) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q huggingface_hub nibabel numpy scipy pillow pydicom
+      - name: Pack
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          KEY: ${{ matrix.key }}
+          DRY: ${{ inputs.dry }}
+          HF_HUB_DISABLE_PROGRESS_BARS: '1'
+        run: |
+          sudo mkdir -p /mnt/work && sudo chown "$USER" /mnt/work
+          WORK=/mnt/work python scripts/ct_pack.py
+      - name: Keep the check pictures and the case files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ct-${{ matrix.key }}
+          path: |
+            /mnt/work/out/check/*.png
+            /mnt/work/out/*.json
+            /mnt/work/out/*.jpg
+          retention-days: 3
