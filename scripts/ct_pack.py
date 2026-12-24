@@ -465,6 +465,12 @@ def src_ts():
             if k < 3:
                 say(cid, 'passed over', sid, ': only', k, 'organs outlined')
                 continue
+            if region == 'chest':   # "thorax" scans in this set can be mostly upper abdomen: a chest case must hold the lungs
+                lungs = [i for i, n in names.items() if 'lung' in n.lower()]
+                litres = float(np.isin(lab, lungs).sum()) * float(np.prod(sp)) / 1e6
+                if litres < 2.5:
+                    say(cid, 'passed over', sid, ': only %.1f litres of lung in the picture' % litres)
+                    continue
             used.add(sid)
             say(cid, '<-', sid, r['study_type'], r['age'], r['gender'], k, 'organs')
             pack(cid, hu, sp, dict(region=region, h=True, title=title, src='totalseg', case=sid, win=WIN[win], age=int(float(r['age'] or 0)), sex=r['gender'].upper(), contrast=True if 'angiography' in r['study_type'] else None), lab, names)
