@@ -52,6 +52,7 @@ jobs:
         run: |
           mkdir -p stt/run/lib && cp stt/bench.html stt/run/
           for f in transformers.web.min.js ort.wasm.min.mjs ort-wasm-simd-threaded.mjs ort-wasm-simd-threaded.wasm; do curl -sSfL -A research-fetch -o stt/run/lib/$f https://middle-child.pages.dev/assets/vendor/ext/cohere/$f; done
+          (mkdir -p /tmp/mw && cd /tmp/mw && npm pack -q @moonshine-ai/moonshine-wasm@0.1.6 >/dev/null && tar xzf *.tgz) && cp -r /tmp/mw/package/dist stt/run/mw
       - name: Measure
         env:
           MODEL: ${{ matrix.v.model }}

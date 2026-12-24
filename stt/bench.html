@@ -51,18 +51,34 @@ const POLICIES = {
   short: { step: 0.3, pause: 0.25, max: 5, mode: 'reread' },
   agree: { step: 0.5, pause: 0.5, max: 15, mode: 'agree' },
 };
+/* The real streaming engine (@moonshine-ai/moonshine-wasm): audio goes in as it is "heard"; it keeps its earlier work between passes. Same virtual clock. */
+async function liveStream(tr, audio, interval) {
+  const st = tr.createStream({ updateInterval: interval }), shown = [], dur = audio.length / RATE; let now = 0, fed = 0, busy = 0;
+  const text = (t) => t.lines.map((l) => l.text).join(' '); st.start();
+  while (now < dur) {
+    const end = Math.min(audio.length, Math.floor(now * RATE)); if (end > fed) { st.addAudio(audio.subarray(fed, end), RATE); fed = end; }
+    const t0 = performance.now(), t = st.transcribe(), took = (performance.now() - t0) / 1000; busy += took; const out = text(t);
+    if (took > 0.003) { now += took; shown.push({ at: now, text: out }); } else now += 0.05;
+  }
+  if (audio.length > fed) st.addAudio(audio.subarray(fed), RATE);
+  const t0 = performance.now(); st.stop(); const out = text(st.transcribe(1)); const took = (performance.now() - t0) / 1000; busy += took; now += took; shown.push({ at: now, text: out }); st.close();
+  return { final: out, finishedAt: now, busy, shown };
+}
 window.run = async (set) => {
-  const id = q.get('model'), dtype = JSON.parse(q.get('dtype')), lang = !/moonshine|\.en$/.test(id);
-  const t0 = performance.now(), pipe = await T.pipeline('automatic-speech-recognition', id, { dtype });
+  const id = q.get('model'), dtype = JSON.parse(q.get('dtype')), lang = !/moonshine|\.en$/.test(id), streaming = id.startsWith('stream:');
+  const t0 = performance.now();
+  let pipe = null, tr = null;
+  if (streaming) { const M = await import('./mw/index.js'); tr = await M.Transcriber.load({ language: 'en', modelArch: Number(id.split(':')[1]) }); }
+  else pipe = await T.pipeline('automatic-speech-recognition', id, { dtype });
   const read = async (a) => String((await pipe(a, lang ? { language: 'en' } : {})).text || '').trim();
   const out = { model: id, dtype, threads: T.env.backends.onnx.wasm.numThreads, isolated: self.crossOriginIsolated, loadSecs: (performance.now() - t0) / 1000, passes: [], live: {} };
   const load = async (name) => new Float32Array(await (await fetch(name)).arrayBuffer());
-  const long = await load('audio/' + set.streams[0].file); await read(long.subarray(0, RATE));
-  for (const L of [2, 4, 8, 16, 24]) { const ts = []; for (let r = 0; r < 3; r++) { const a = long.subarray(r * RATE, (r + L) * RATE), s = performance.now(); await read(a); ts.push((performance.now() - s) / 1000); } out.passes.push({ secs: L, took: +med(ts).toFixed(3) }); console.log('pass', L, med(ts).toFixed(2)); }
-  for (const [name, cfg] of Object.entries(POLICIES).filter(([n]) => !q.get('policy') || q.get('policy').split(',').includes(n))) {
+  const long = await load('audio/' + set.streams[0].file); if (streaming) await liveStream(tr, long.subarray(0, 4 * RATE), 0.5); else await read(long.subarray(0, RATE));
+  for (const L of streaming ? [] : [2, 4, 8, 16, 24]) { const ts = []; for (let r = 0; r < 3; r++) { const a = long.subarray(r * RATE, (r + L) * RATE), s = performance.now(); await read(a); ts.push((performance.now() - s) / 1000); } out.passes.push({ secs: L, took: +med(ts).toFixed(3) }); console.log('pass', L, med(ts).toFixed(2)); }
+  for (const [name, cfg] of streaming ? [['stream-' + q.get('policy'), Number(q.get('policy'))]] : Object.entries(POLICIES).filter(([n]) => !q.get('policy') || q.get('policy').split(',').includes(n))) {
     let errs = 0, n = 0, lags = [], firsts = [], stops = [], busy = 0, secs = 0;
     for (const s of set.streams) {
-      const a = await load('audio/' + s.file), r = await live(read, a, cfg), ref = words(s.text);
+      const a = await load('audio/' + s.file), r = streaming ? await liveStream(tr, a, cfg) : await live(read, a, cfg), ref = words(s.text);
       const al = align(ref, words(r.final)); errs += al.errors; n += ref.length; busy += r.busy; secs += a.length / RATE; stops.push(Math.max(0, r.finishedAt - a.length / RATE));
       /* when was each reference word spoken: spread evenly inside its utterance (LibriSpeech gives no word times) */
       const spoken = []; for (const u of s.utts) { const w = words(u.text); w.forEach((_, i) => spoken.push(u.start + (u.end - u.start) * (i + 1) / w.length)); }
