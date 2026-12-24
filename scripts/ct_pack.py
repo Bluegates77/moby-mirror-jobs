@@ -440,7 +440,7 @@ def src_ts():
         grown.sort(key=lambda r: -info[r['image_id'] + '/ct.nii.gz'].file_size)
         order = grown[1:] + grown[:1]   # the second largest first: full cover without the oddest one
         order = [r for r in order if r['image_id'] not in TS_REJECT]
-        for r in order[:20]:
+        for r in order[:80]:
             sid = r['image_id']
             segs = sorted(n for n in info if n.startswith(sid + '/segmentations/') and n.endswith('.nii.gz'))
             cyst = [n for n in segs if 'cyst' in n and turned_nifti(z.read(n), mask=True)[0].any()]
