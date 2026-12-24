@@ -1,0 +1,55 @@
+name: Speech detectors, side by side
+# Started by hand. Four detectors in five listening conditions on public recordings: 20 jobs at once.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  set:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q numpy soundfile pyarrow && python stt/vad_bench.py prepare
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vadset
+          path: vadset
+          retention-days: 1
+  bench:
+    needs: set
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        detector: [loudness, earshot, silero, webrtc]
+        condition: [clean, quiet-mic, office-10, cafeteria-5, hallway-10]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: vadset
+          path: vadset
+      - run: pip install -q numpy soundfile
+      - if: matrix.detector == 'earshot'
+        run: pip install -q earshot==1.2.2
+      - if: matrix.detector == 'silero'
+        run: pip install -q --index-url https://download.pytorch.org/whl/cpu torch torchaudio && pip install -q silero-vad onnxruntime
+      - if: matrix.detector == 'webrtc'
+        run: pip install -q webrtcvad-wheels==2.0.14.post1
+      - run: python stt/vad_bench.py run "${{ matrix.detector }}" "${{ matrix.condition }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vad-${{ matrix.detector }}-${{ matrix.condition }}
+          path: result.json
