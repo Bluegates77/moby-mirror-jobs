@@ -5,11 +5,10 @@ vh       the Visible Human CT pictures of two cadavers (and its few X-rays): no 
 phantom  the one brain set with a CT in it (OpenNeuro ds006123): that CT is of a printed plastic phantom.
 ts       TotalSegmentator: the 24 cases added in version 2 (s1406 to s1429): no report and no review recorded.
 """
-import csv, hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, urllib.request, zipfile
-from huggingface_hub import HfApi, CommitOperationAdd, CommitOperationDelete
+import csv, hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, zipfile
+from huggingface_hub import HfApi, CommitOperationAdd, CommitOperationDelete, hf_hub_download
 
-R = 'Middle-child/moby-public-assets'
-BASE = 'https://huggingface.co/datasets/%s/resolve/main/' % R
+R = 'Middle-child/moby-public-assets'   # gated: every read needs the token (HF_TOKEN, picked up by the library)
 api = HfApi()
 yes = os.environ.get('YES') == '1'
 part = os.environ.get('PART', '')
@@ -28,9 +27,13 @@ def one(path):
     return info[0]
 
 
+def local(path):
+    return hf_hub_download(R, path, repo_type='dataset', local_dir=os.path.join(WORK, 'hub'))
+
+
 def read(path):
-    with urllib.request.urlopen(urllib.request.Request(BASE + path, headers={'User-Agent': 'research-fetch'}), timeout=120) as r:
-        return r.read()
+    with open(local(path), 'rb') as f:
+        return f.read()
 
 
 def sha_file(p):
@@ -44,7 +47,7 @@ def sha_file(p):
 def fetch(path, dest):
     """Download one hub file and check it against the hub's own checksum."""
     info = one(path)
-    subprocess.run(['curl', '-sSfL', '--retry', '5', '--retry-delay', '20', '-C', '-', '-o', dest, BASE + path], check=True)
+    os.replace(local(path), dest)
     if os.path.getsize(dest) != info.size:
         raise SystemExit('size differs after download: ' + path)
     want = info.lfs.sha256 if info.lfs else None
@@ -112,7 +115,8 @@ def visible_human():
 
 
 # ---------------------------------------------------------------- the phantom CT
-PH = 'datasets/openneuro/ds006123.tar'
+PH = 'datasets/openneuro/openneuro/ds006123.tar'   # the archives ended up one folder deeper than their index says
+PH_INDEX = 'datasets/openneuro/index/ds006123.json'
 PH_GONE = re.compile(r'(^|/)sub-1/ses-2/ct/[^/]+$|(^|/)template-phantom-ct_[^/]*\.nii\.gz$')
 
 
@@ -148,6 +152,12 @@ def phantom():
     api.upload_file(path_or_fileobj=out, path_in_repo=PH, repo_id=R, repo_type='dataset',
                     commit_message='ds006123 without its CT of a printed phantom: no medical review')
     check_upload(PH, out)
+    ix = json.loads(read(PH_INDEX))
+    ix.update(path=PH, files=ix['files'] - 3, bytes=ix['bytes'] - sum(m.size for m in doomed), md5_checked=ix['md5_checked'] - 3,
+              archive_size=os.path.getsize(out), archive_sha256=sha_file(out), date=DATE,
+              removed='3 CT files of a printed phantom (%s): no medical review' % DATE)
+    api.upload_file(path_or_fileobj=json.dumps(ix).encode(), path_in_repo=PH_INDEX, repo_id=R, repo_type='dataset',
+                    commit_message='ds006123 index: without the phantom CT')
 
 
 # ---------------------------------------------------------------- TotalSegmentator
