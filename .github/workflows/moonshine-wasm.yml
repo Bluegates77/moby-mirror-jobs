@@ -22,6 +22,10 @@ jobs:
           p = 'scripts/build-ort-wasm.sh'; s = open(p).read()
           a = s.index('# Primary variant: SIMD + multithreading.'); b = s.index('# Optional non-threaded SIMD fallback')
           open(p, 'w').write(s[:a] + s[b:])
+          # the site's security policy has no 'unsafe-eval': the engine must not build functions from text
+          p = 'language-bindings/wasm/CMakeLists.txt'; s = open(p).read()
+          assert '"-sSTACK_SIZE=5MB"' in s
+          open(p, 'w').write(s.replace('"-sSTACK_SIZE=5MB"', '"-sSTACK_SIZE=5MB"\n    "-sDYNAMIC_EXECUTION=0"'))
           PY
       - uses: actions/cache@v4
         with:
@@ -37,6 +41,7 @@ jobs:
           source "$HOME/emsdk/emsdk_env.sh"
           bash scripts/build-wasm.sh single-thread
           ls -l language-bindings/wasm/dist
+          if grep -q "new Function\|eval(" language-bindings/wasm/dist/moonshine.mjs; then echo "the build still evaluates text"; exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
           name: moonshine-single
