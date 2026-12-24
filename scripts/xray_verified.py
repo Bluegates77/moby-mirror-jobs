@@ -217,14 +217,14 @@ def unaugmented_zip(src, out):
     say('originals kept:', kept)
 
 
-def many_files(api, key, items, work, rows, label):
+def many_files(api, key, items, work, rows, label, most=None):
     """Thousands of small files: download them side by side and upload a few big zips."""
     have = {r['part']: r for r in rows if 'part' in r}
     stored = ours(api, 'datasets/' + key)
     size, parts, cur = 0, [], []
     for it in sorted(items, key=lambda x: x[0]):
         cur.append(it); size += it[2]
-        if size > 4e9:
+        if size > 4e9 or (most and len(cur) >= most):
             parts.append(cur); cur, size = [], 0
     if cur:
         parts.append(cur)
@@ -411,7 +411,7 @@ def copy(key):
                 stem, ext = os.path.splitext(n)
                 items.append((n if seen[n] == 1 else '%s~%d%s' % (stem, seen[n], ext), u, found[u]))
             if len(items) > 12:
-                many_files(api, key, items, work, rows, key)
+                many_files(api, key, items, work, rows, key, most=1000 if key == 'hvangleest-foot' else None)   # this host is slow: small parts, so a stopped run keeps what it did
             else:
                 for n, u, sz in items:
                     one_file(api, key, e, work, rows, n, u, sz, None, str(sz))
