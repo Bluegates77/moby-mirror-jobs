@@ -15,11 +15,15 @@ def sha(b):
 def read(url):
     for attempt in range(5):
         try:
-            with urllib.request.urlopen(url, timeout=90) as r:
+            h = {'Authorization': 'Bearer ' + os.environ['HF_TOKEN']} if os.environ.get('HF_TOKEN') else {}
+            with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=90) as r:
                 return r.read(), r.headers
         except Exception as e:  # rate limit or a slow edge: wait and ask again
-            print('retry', url, e)
+            print('retry', url, e, flush=True)
             time.sleep(10 * (attempt + 1))
+    read.failed = getattr(read, 'failed', 0) + 1
+    if read.failed > 3:
+        sys.exit('reading back is not working, stopping instead of retrying every film')
     return b'', {}
 
 

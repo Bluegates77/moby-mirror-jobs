@@ -5,12 +5,14 @@ RSNA Pneumonia Detection Challenge (adjudicated set), from NIH Clinical Center f
 Checked by: Thoracic radiologists of the RSNA and the Society of Thoracic Radiology
 Licence: RSNA terms: free use with attribution (https://www.rsna.org/-/media/files/rsna/education/ai-resources-and-training/ai-image-challenge/pneumonia-detection-challenge-terms-of-use-and-attribution.pdf)
 Source: https://www.rsna.org/rsnai/ai-image-challenge/rsna-pneumonia-detection-challenge-2018
+Cite: Data provider: NIH Clinical Center (https://nihcc.app.box.com/v/ChestXray-NIHCC). Wang X, Peng Y, Lu L, Lu Z, Bagheri M, Summers RM. ChestX-ray8. IEEE CVPR 2017: 3462-3471. Expert annotations: Shih G, Wu CC, Halabi SS, et al. Augmenting the NIH Chest Radiograph Dataset with Expert Annotations of Possible Pneumonia. Radiology: AI 2019. https://doi.org/10.1148/ryai.2019180041
 Files: chest-normal-1, chest-normal-2, chest-normal-3, chest-normal-4; original names: 00024455_000.png, 00021650_000.png, 00001748_000.png, 00003098_015.png
 
 ChestX-ray14, NIH Clinical Center (Wang et al., CVPR 2017)
 Checked by: A board-certified radiologist drew the box for this finding
 Licence: NIH terms: no restrictions on use, with credit (https://nihcc.app.box.com/v/ChestXray-NIHCC)
 Source: https://nihcc.app.box.com/v/ChestXray-NIHCC
+Cite: Data provider: NIH Clinical Center (https://nihcc.app.box.com/v/ChestXray-NIHCC). Wang X, Peng Y, Lu L, Lu Z, Bagheri M, Summers RM. ChestX-ray8. IEEE CVPR 2017: 3462-3471.
 Files: chest-cardiomegaly-1, chest-cardiomegaly-2, chest-atelectasis-1, chest-effusion-1, chest-effusion-2, chest-infiltrate-1, chest-pneumonia-1, chest-pneumothorax-1, chest-mass-1, chest-nodule-1; original names: 00004342_023.png, 00004344_046.png, 00007124_008.png, 00023058_004.png, 00003072_028.png, 00003333_002.png, 00011136_002.png, 00018055_005.png, 00008008_027.png, 00017199_005.png
 
 Kermany et al., paediatric chest radiographs
@@ -72,3 +74,9 @@ Checked by: Three calibrated dentists
 Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
 Source: https://zenodo.org/records/15487430
 Files: teeth-caries-1, teeth-impacted-1, teeth-periapical-1; original names: v34.txt, v2.txt, v54.txt
+
+FracAtlas (Abedeen et al., 2023)
+Checked by: Two radiologists and an orthopaedist
+Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://doi.org/10.6084/m9.figshare.22363012
+Files: pelvis-fracture-1, pelvis-fracture-2, shoulder-fracture-1, shoulder-fracture-2, hand-fracture-1, leg-fracture-1, foot-fracture-1, foot-fracture-2; original names: IMG0002701.jpg, IMG0003342.jpg, IMG0002306.jpg, IMG0002302.jpg, IMG0001007.jpg, IMG0003146.jpg, IMG0002307.jpg, IMG0001350.jpg
