@@ -17,6 +17,7 @@ jobs:
       - run: pip install -q numpy soundfile pyarrow && python stt/vad_bench.py prepare
       - uses: actions/upload-artifact@v4
         with:
+          retention-days: 1
           name: vadset
           path: vadset
           retention-days: 1
