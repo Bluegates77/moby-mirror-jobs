@@ -3,11 +3,13 @@ import io, json, os, random
 import soundfile
 random.seed(7)
 import pyarrow.parquet as pq
+MED = os.environ.get('SPEECH') == 'medical'   # ekacare/eka-medical-asr-evaluation-dataset (MIT): doctors, Indian English, drug names
 trans = {}
-for r in pq.read_table('dev.parquet', columns=['id', 'text', 'audio']).to_pylist():
-    trans[r['id']] = (r['audio']['bytes'], r['text'].lower())
+for i, r in enumerate(pq.read_table('dev.parquet').to_pylist()):
+    a = r['audio']; data = a if isinstance(a, bytes) else a['bytes']
+    trans[r.get('id') or r.get('md5_audio') or str(i)] = (data, r['text'].lower())
 def pcm(data):   # LibriSpeech is already 16 kHz mono
-    a, rate = soundfile.read(io.BytesIO(data), dtype='float32'); assert rate == 16000 and a.ndim == 1
+    a, rate = soundfile.read(io.BytesIO(data), dtype='float32'); a = a if a.ndim == 1 else a.mean(axis=1); assert rate == 16000
     return a.tobytes()
 os.makedirs('stt/run/audio', exist_ok=True)
 keys = sorted(trans); random.shuffle(keys); streams = []; k = 0

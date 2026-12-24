@@ -8,8 +8,12 @@ on:
         required: true
       streams:
         default: '4'
+      engine_run:
+        description: 'run id of the single-thread engine build'
+        default: ''
 permissions:
   contents: read
+  actions: read
 jobs:
   bench:
     runs-on: ubuntu-latest
@@ -29,15 +33,27 @@ jobs:
       - name: LibriSpeech dev-clean from Hugging Face (CC BY 4.0), so every job starts at once
         env:
           STREAMS: ${{ inputs.streams }}
+          SPEECH: ${{ matrix.v.speech }}
         run: |
           pip install -q pyarrow soundfile
-          curl -sSfL --retry 5 --retry-delay 10 --retry-all-errors -A research-fetch -o dev.parquet https://huggingface.co/datasets/openslr/librispeech_asr/resolve/main/clean/validation/0000.parquet
+          url=https://huggingface.co/datasets/openslr/librispeech_asr/resolve/main/clean/validation/0000.parquet
+          if [ "$SPEECH" = medical ]; then url=https://huggingface.co/datasets/ekacare/eka-medical-asr-evaluation-dataset/resolve/main/en/test-00000.parquet; fi
+          curl -sSfL --retry 5 --retry-delay 10 --retry-all-errors -A research-fetch -o dev.parquet "$url"
           python3 stt/prepare.py
       - name: Engine
         run: |
-          mkdir -p stt/run/lib && cp stt/bench.html stt/run/
+          mkdir -p stt/run/lib && cp stt/bench.html stt/bench.js stt/run/
           for f in transformers.web.min.js ort.wasm.min.mjs ort-wasm-simd-threaded.mjs ort-wasm-simd-threaded.wasm; do curl -sSfL -A research-fetch -o stt/run/lib/$f https://middle-child.pages.dev/assets/vendor/ext/cohere/$f; done
           (mkdir -p /tmp/mw && cd /tmp/mw && npm pack -q @moonshine-ai/moonshine-wasm@0.1.6 >/dev/null && tar xzf *.tgz) && cp -r /tmp/mw/package/dist stt/run/mw
+      - if: ${{ matrix.v.engine == 'single' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: moonshine-single
+          path: single
+          run-id: ${{ inputs.engine_run }}
+          github-token: ${{ github.token }}
+      - if: ${{ matrix.v.engine == 'single' }}
+        run: rm -rf stt/run/mw && cp -r single/language-bindings/wasm/dist stt/run/mw
       - name: Measure
         env:
           MODEL: ${{ matrix.v.model }}
@@ -46,7 +62,12 @@ jobs:
           POLICY: ${{ matrix.v.policy }}
           PERSIST: ${{ matrix.v.persist }}
           PROXY: ${{ matrix.v.proxy }}
-        run: nproc && node stt/bench.mjs
+          OPTS: ${{ matrix.v.opts }}
+          SITECSP: ${{ matrix.v.sitecsp }}
+          CORES: ${{ matrix.v.cores }}
+        run: |
+          nproc
+          if [ -n "$CORES" ]; then taskset -c "0-$((CORES-1))" node stt/bench.mjs; else node stt/bench.mjs; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
