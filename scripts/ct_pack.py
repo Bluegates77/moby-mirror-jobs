@@ -273,6 +273,11 @@ def spot(m):
     return [int(xx[j]), int(yy[j]), z]
 
 
+# sources whose OWN publisher says a medical professional declared these scans normal. Empty until one is read
+# on the publisher's page: a healthy case from any other source is refused, whatever its table says.
+NORMAL_BY = {}
+
+
 def metal(hu, sp):
     """mm3 of metal inside the patient (bone stays under 2500 HU): implants, clips, wires, fillings"""
     return float(((hu >= 2500) & body_mask(hu)).sum()) * sp[0] * sp[1] * sp[2]
@@ -280,6 +285,7 @@ def metal(hu, sp):
 
 def pack(cid, hu, sp, meta, lab=None, names=None, finding_labels=()):
     """hu [z][y][x] int16, sp (dz, dy, dx) in mm, already turned head first, front first, patient's right first"""
+    assert not meta['h'] or meta['src'] in NORMAL_BY, 'no medical professional declared this normal: ' + meta['src']
     src = SOURCES[meta['src']]   # a source that is not on the list stops here
     assert meta['h'] is True or (meta.get('finding') and meta.get('title')), cid + ': neither healthy nor a named defect'
     assert not (meta['h'] and finding_labels), cid + ': a healthy case with an outlined finding'
@@ -599,7 +605,7 @@ def src_stroke():
             inside = float((lab[edge] == 2).mean())   # "delineated areas of penumbra and core (one within the other)"
             say(name[-12:], 'border of value 1 that is value 2: %.2f' % inside)
             assert inside > 0.6, 'value 1 does not sit inside value 2'
-            pack('ct-head-stroke-1', hu, sp, dict(region='head', h=False, finding='stroke', title='Early ischaemic stroke', src='cpaisd', case=name[-12:], win=WIN['stroke'], age=int(r['age']), sex=r['sex'], contrast=False), lab, {1: 'Infarct core', 2: 'Penumbra'}, [1])
+            pack('ct-head-stroke-1', hu, sp, dict(region='head', h=False, finding='stroke', title='Acute ischaemic stroke', src='cpaisd', case=name[-12:], win=WIN['stroke'], age=int(r['age']), sex=r['sex'], contrast=False), lab, {1: 'Infarct core', 2: 'Penumbra'}, [1])
             return
         except Exception as e:
             say(name[-12:], 'skipped:', repr(e)[:200])
