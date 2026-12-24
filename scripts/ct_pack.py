@@ -420,6 +420,7 @@ def ts_name(f):
 
 TS_REJECT = {   # looked at and refused: something is visibly there, whatever the source's table says
     's0062': 'a metal implant at the right hip',
+    's1167': 'a central venous line is visible in the chest',
     's0057': 'called a chest scan but shows mostly the upper abdomen and lung bases',
     's0036': 'so grainy that the spine cannot be read properly',
 }
