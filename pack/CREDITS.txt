@@ -1,0 +1,74 @@
+X-ray films of the scan library. Every film was labelled or checked by a medical professional; who, the licence and the source are listed per source below.
+Changes made: converted to greyscale JPEG; small previews made; mammograms turned a quarter turn to stand upright. Nothing else was altered. Marked boxes are the sources' own annotations.
+
+RSNA Pneumonia Detection Challenge (adjudicated set), from NIH Clinical Center films
+Checked by: Thoracic radiologists of the RSNA and the Society of Thoracic Radiology
+Licence: RSNA terms: free use with attribution (https://www.rsna.org/-/media/files/rsna/education/ai-resources-and-training/ai-image-challenge/pneumonia-detection-challenge-terms-of-use-and-attribution.pdf)
+Source: https://www.rsna.org/rsnai/ai-image-challenge/rsna-pneumonia-detection-challenge-2018
+Files: chest-normal-1, chest-normal-2, chest-normal-3, chest-normal-4; original names: 00024455_000.png, 00021650_000.png, 00001748_000.png, 00003098_015.png
+
+ChestX-ray14, NIH Clinical Center (Wang et al., CVPR 2017)
+Checked by: A board-certified radiologist drew the box for this finding
+Licence: NIH terms: no restrictions on use, with credit (https://nihcc.app.box.com/v/ChestXray-NIHCC)
+Source: https://nihcc.app.box.com/v/ChestXray-NIHCC
+Files: chest-cardiomegaly-1, chest-cardiomegaly-2, chest-atelectasis-1, chest-effusion-1, chest-effusion-2, chest-infiltrate-1, chest-pneumonia-1, chest-pneumothorax-1, chest-mass-1, chest-nodule-1; original names: 00004342_023.png, 00004344_046.png, 00007124_008.png, 00023058_004.png, 00003072_028.png, 00003333_002.png, 00011136_002.png, 00018055_005.png, 00008008_027.png, 00017199_005.png
+
+Kermany et al., paediatric chest radiographs
+Checked by: Two expert physicians graded the films, a third checked the test set
+Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://data.mendeley.com/datasets/rscbjbr9sj
+Files: chest-child-normal-1, chest-child-normal-2, chest-child-bacterial-1, chest-child-viral-1; original names: NORMAL-6650392-0001.jpeg, NORMAL-2862975-0001.jpeg, BACTERIA-8190872-0004.jpeg, VIRUS-3838349-0001.jpeg
+
+KUB-StoneX
+Checked by: Radiologists
+Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://doi.org/10.6084/m9.figshare.32049369
+Files: abdomen-normal-1, abdomen-normal-2, abdomen-kidney-stone-1, abdomen-kidney-stone-2, abdomen-ureter-stone-1, abdomen-bladder-stone-1; original names: 01308-04-250000001.png, 01202-04-250000002.png, 00440-01-250000001.png, 00311-01-250000001.png, 00655-02-2500001.png, 00038-00-2500001.png
+
+King Abdullah University Hospital spine radiographs
+Checked by: Two orthopaedic specialists
+Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://data.mendeley.com/datasets/xkt857dsxk
+Files: spine-normal-1, spine-normal-2, spine-scoliosis-1, spine-scoliosis-2, spine-listhesis-1, spine-listhesis-2; original names: N41,N,F,22_1_0.jpg, N62,N,24,M_1_0.jpg, N15,S,14,M_1_0.jpg, N65, Lt TAIS, M, 14 Yrs.jpg, N44, Olisthesis L4-5, F, 59 Yrs.jpg, N40, Olisthesis L5-S1, M, 15 Yrs.jpg
+
+BTXRD bone tumour radiographs
+Checked by: Expert radiologists
+Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://doi.org/10.6084/m9.figshare.27865398
+Files: pelvis-normal-1, pelvis-normal-2, pelvis-osteosarcoma-1, shoulder-normal-1, shoulder-normal-2, shoulder-cyst-1, shoulder-cyst-2, shoulder-malignant-1, elbow-normal-1, elbow-normal-2, hand-normal-1, hand-normal-2, hand-osteochondroma-1, thigh-normal-1, thigh-normal-2, thigh-osteosarcoma-1, thigh-cyst-1, knee-normal-1, knee-normal-2, knee-giantcell-1, knee-osteochondroma-1, leg-normal-1, leg-normal-2, leg-giantcell-1, foot-normal-1, foot-normal-2; original names: IMG002691.jpeg, IMG003277.jpeg, IMG000151.jpeg, IMG003355.jpeg, IMG002342.jpeg, IMG000534.jpeg, IMG000532.jpeg, IMG000207.jpeg, IMG003291.jpeg, IMG002775.jpeg, IMG003314.jpeg, IMG003496.jpeg, IMG000825.jpeg, IMG003330.jpeg, IMG002130.jpeg, IMG001397.jpeg, IMG000656.jpeg, IMG002588.jpeg, IMG002951.jpeg, IMG001399.jpeg, IMG000644.jpeg, IMG002089.jpeg, IMG003149.jpeg, IMG000463.jpeg, IMG002919.jpeg, IMG003333.jpeg
+
+GRAZPEDWRI-DX (Medical University of Graz)
+Checked by: Paediatric radiologists
+Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://doi.org/10.6084/m9.figshare.14825193
+Files: hand-normal-child-1, hand-normal-child-2, hand-fracture-child-1, hand-fracture-child-2; original names: 2665_0813858058_01_WRI-L1_M012, 1532_0291022494_01_WRI-R1_F006, 1981_0707377960_02_WRI-L1_M012, 0547_0804922277_02_WRI-R1_F013
+
+PediaSHF-DX, children's elbow fractures
+Checked by: Two orthopaedic surgeons
+Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://doi.org/10.6084/m9.figshare.29322869
+Files: elbow-fracture-1, elbow-fracture-2; original names: train_1632.jpg, train_1581.jpg
+
+Knee radiographs graded Kellgren-Lawrence
+Checked by: Two medical experts (only films where both agreed)
+Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://data.mendeley.com/datasets/t9ndx37v5h
+Files: knee-normal-3, knee-arthritis-1, knee-arthritis-2; original names: NormalG0 (357).png, ModerateG3 (171).png, SevereG4 (50).png
+
+MIAS mammography database (Suckling et al., 1994)
+Checked by: Expert radiologists (C R M Boggis and I Hutt)
+Licence: CC BY 2.0 UK (https://creativecommons.org/licenses/by/2.0/uk/)
+Source: https://doi.org/10.17863/CAM.105113
+Files: breast-normal-1, breast-normal-2, breast-benign-1, breast-malignant-1, breast-calc-1; original names: mdb046, mdb217, mdb015, mdb141, mdb213
+
+ARCADE coronary angiography (Popov et al., 2024)
+Checked by: Interventional cardiologists
+Licence: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)
+Source: https://zenodo.org/records/10390295
+Files: heart-stenosis-1, heart-stenosis-2, heart-stenosis-3; original names: 84.png, 287.png, 251.png
+
+Panoramic dental radiographs, 14 conditions
+Checked by: Three calibrated dentists
+Licence: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+Source: https://zenodo.org/records/15487430
+Files: teeth-caries-1, teeth-impacted-1, teeth-periapical-1; original names: v34.txt, v2.txt, v54.txt
