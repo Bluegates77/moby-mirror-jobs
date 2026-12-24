@@ -1,0 +1,32 @@
+name: Remove X-ray data no professional checked
+# Started by hand. Lists only unless "yes" is 1. The write token is the repository secret HF_TOKEN.
+on:
+  workflow_dispatch:
+    inputs:
+      yes:
+        description: '1 = delete; anything else only lists'
+        default: '0'
+permissions:
+  contents: read
+jobs:
+  remove:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q huggingface_hub
+      - name: Remove
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          YES: ${{ inputs.yes }}
+        run: python scripts/xray_remove.py
+      - name: Record licence classes
+        if: inputs.yes == '1'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          KEY: licences
+          PYTHONPATH: scripts
+        run: python scripts/xray_verified.py
