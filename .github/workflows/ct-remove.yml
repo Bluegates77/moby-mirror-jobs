@@ -1,0 +1,42 @@
+name: Remove CT scans no professional looked at
+# Started by hand. Lists only unless "apply" is 1. The write token is the repository secret HF_TOKEN.
+on:
+  workflow_dispatch:
+    inputs:
+      part:
+        description: 'vh, phantom or ts'
+        default: 'vh'
+      apply:
+        description: '1 = delete; anything else only lists'
+        default: '0'
+permissions:
+  contents: read
+concurrency:
+  group: ct-remove-${{ inputs.part }}
+jobs:
+  remove:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q huggingface_hub
+      - name: Make room
+        if: inputs.part == 'ts'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          sudo docker image prune -af >/dev/null 2>&1 || true
+          df -h / /mnt || true
+      - name: Remove
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          PART: ${{ inputs.part }}
+          YES: ${{ inputs.apply }}
+          WORKROOT: /tmp/ctwork
+        run: |
+          W=/tmp/ctwork
+          if [ -d /mnt ] && [ "$(df --output=avail -B1 /mnt | tail -1)" -gt "$(df --output=avail -B1 / | tail -1)" ]; then W=/mnt/ctwork; sudo mkdir -p $W; sudo chown "$(id -u):$(id -g)" $W; fi
+          mkdir -p $W
+          WORK=$W HF_HOME=$W/hf python scripts/ct_remove.py
