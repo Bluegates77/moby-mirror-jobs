@@ -130,10 +130,15 @@ def idc_series(e):
 
 
 def idc(api, key, e, work, rows, dry):
-    text = page(TCIA + e['page']).decode('utf-8', 'replace')
-    for lic in ([e['lic']] if isinstance(e['lic'], str) else e['lic'][:1]):
-        if lic not in text:
-            raise SystemExit('licence not on the collection page: ' + lic)
+    try:
+        text = page(TCIA + e['page']).decode('utf-8', 'replace')
+    except SystemExit as err:
+        # the archive's website can be busy for hours; the files come from the Imaging Data Commons, which states the licence of every series itself (checked in idc_series)
+        say('collection page unreachable, so the licence is taken from what the data commons states for every series:', err)
+    else:
+        for lic in ([e['lic']] if isinstance(e['lic'], str) else e['lic'][:1]):
+            if lic not in text:
+                raise SystemExit('licence not on the collection page: ' + lic)
     d = idc_series(e)
     if dry:
         return
@@ -175,8 +180,13 @@ def idc(api, key, e, work, rows, dry):
         shutil.rmtree(folder)
         rows[:] = [r for r in rows if r['path'] != name]
         push_many(api, key, [(out, name, dict(signature=signature, files=count, patients=len(part)))], rows)
+    missing = []   # side files (clinical notes, label lists) live on the archive's website: a busy site must not undo the scans already copied
     for x in e.get('extra', []):
-        one(api, key, work, rows, x, UP + x, 0, None, None)
+        try:
+            one(api, key, work, rows, x, UP + x, 0, None, None)
+        except (Exception, SystemExit) as err:
+            say('side file not copied yet:', x, err); missing.append(x)
+    return missing
 
 
 def copy(key):
@@ -220,11 +230,13 @@ def copy(key):
             one(api, key, work, rows, e['ref'] + '.tar', url, size, None, None, check=msd_check)
     elif kind == 'idc':
         src = TCIA + e['page']
-        idc(api, key, e, work, rows, dry)
+        missing = idc(api, key, e, work, rows, dry) or []
     else:
         raise SystemExit('unknown kind ' + kind)
     if not dry:
         note(api, key, e, src)
+        if kind == 'idc' and missing:
+            raise SystemExit('scans and credits are copied; run this set again for the side files still missing: ' + ', '.join(missing))
         say('done', key)
 
 
