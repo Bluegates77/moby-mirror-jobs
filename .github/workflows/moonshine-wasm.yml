@@ -33,6 +33,7 @@ jobs:
           key: ort-wasm-single-1.23.2-${{ env.REF }}
       - name: Emscripten 4.0.8
         run: |
+          pip install -q flatbuffers numpy packaging   # ONNX Runtime's reduced build reads its operator list with these
           git clone -q --depth 1 https://github.com/emscripten-core/emsdk "$HOME/emsdk"
           "$HOME/emsdk/emsdk" install 4.0.8 && "$HOME/emsdk/emsdk" activate 4.0.8
       - name: Build
