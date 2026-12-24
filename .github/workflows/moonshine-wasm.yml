@@ -1,0 +1,45 @@
+name: Build the single-thread speech engine (Moonshine, MIT)
+# Started by hand. The published npm build needs a cross-origin isolated page; this builds the variant that does not.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      REF: d8d8fa29d05ca67441a7719e70099f9f48917a93
+    steps:
+      - name: Source
+        run: |
+          git init -q moonshine && cd moonshine && git remote add origin https://github.com/moonshine-ai/moonshine
+          GIT_LFS_SKIP_SMUDGE=1 git fetch -q --depth 1 origin "$REF" && GIT_LFS_SKIP_SMUDGE=1 git checkout -q FETCH_HEAD
+          git lfs install --local && git lfs pull --include="core/cpp-annote/src/community1_cpp_annote_embedded.cpp,core/moonshine-tts/src/zipvoice-voices-data.cpp"
+          # only the single-thread runtime library is wanted
+          rm -f core/third-party/onnxruntime/lib/wasm/libonnxruntime_webassembly.a
+          python3 - <<'PY'
+          p = 'scripts/build-ort-wasm.sh'; s = open(p).read()
+          a = s.index('# Primary variant: SIMD + multithreading.'); b = s.index('# Optional non-threaded SIMD fallback')
+          open(p, 'w').write(s[:a] + s[b:])
+          PY
+      - uses: actions/cache@v4
+        with:
+          path: moonshine/core/third-party/onnxruntime/lib/wasm
+          key: ort-wasm-single-1.23.2-${{ env.REF }}
+      - name: Emscripten 4.0.8
+        run: |
+          git clone -q --depth 1 https://github.com/emscripten-core/emsdk "$HOME/emsdk"
+          "$HOME/emsdk/emsdk" install 4.0.8 && "$HOME/emsdk/emsdk" activate 4.0.8
+      - name: Build
+        run: |
+          cd moonshine
+          source "$HOME/emsdk/emsdk_env.sh"
+          bash scripts/build-wasm.sh single-thread
+          ls -l language-bindings/wasm/dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moonshine-single
+          path: |
+            moonshine/language-bindings/wasm/dist
+            moonshine/LICENSE
