@@ -41,7 +41,7 @@ def say(*a):
 # who looked, per source: nothing outside this list can be packed
 SOURCES = {
     'totalseg': dict(name='TotalSegmentator CT dataset v2.0.1', url='https://zenodo.org/records/10047292', lic='CC BY 4.0', licUrl='https://creativecommons.org/licenses/by/4.0/',
-                     who='Every scan\'s organ outlines were reviewed and corrected by hand, supervised by two physicians with 3 and 6 years in body imaging. The dataset records no pathology for this patient.'),
+                     who='The hospital\'s radiology report for this examination recorded no signs of pathology (the dataset\'s paper). The organ outlines were reviewed and corrected by hand, supervised by two physicians with 3 and 6 years in body imaging.'),
     'cpaisd': dict(name='CPAISD: core and penumbra in acute ischaemic stroke', url='https://zenodo.org/records/10892316', lic='CC BY 4.0', licUrl='https://creativecommons.org/licenses/by/4.0/',
                    who='A radiologist with 10 years of experience marked every slice, comparing with CT perfusion maps.'),
     'kidneyct': dict(name='Kidney CT volumes: stone or tumour', url='https://data.mendeley.com/datasets/5tw5fd4g59', lic='CC BY 4.0', licUrl='https://creativecommons.org/licenses/by/4.0/',
@@ -282,6 +282,8 @@ NORMAL_BY = {
     # chaos.grand-challenge.org/Data: "potential liver donors, who have healthy (no tumors, lesions or any other diseases) liver";
     # the challenge paper (arXiv 2001.06535, with a university radiology department): "healthy abdomen organs without any pathological abnormalities"
     'chaos': 'liver donor candidates, University radiology department',
+    # arXiv 2208.05868: 404 patients "showed no signs of pathology" by their radiologic reports; approved by the site's owner 2026-12-24
+    'totalseg': 'hospital radiology report: no signs of pathology',
 }
 
 
