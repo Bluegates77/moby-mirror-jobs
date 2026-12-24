@@ -47,13 +47,18 @@ def get(url):
 
 
 def download(url, path):
-    for i in range(6):
+    for i in range(10):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=300) as r, open(path, 'wb') as f:
                 shutil.copyfileobj(r, f, 1 << 22)
             return
         except Exception as e:
-            print('retry', i + 1, e, flush=True); time.sleep(20 * (i + 1))
+            print('retry', i + 1, e, flush=True)
+            wait = 20 * (i + 1)
+            if getattr(e, 'code', None) == 429:  # wait as long as the server asks, or longer each time
+                ask = e.headers.get('Retry-After', '') if e.headers else ''
+                wait = min(900, max(int(ask) if ask.isdigit() else 0, 60 * (i + 1)))
+            time.sleep(wait)
     raise SystemExit('download failed: ' + url)
 
 

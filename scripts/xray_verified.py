@@ -394,7 +394,10 @@ def copy(key):
             raise SystemExit('the page no longer states the licence')
         if not dry:
             raw = os.path.join(work, 'gd.zip')
-            subprocess.run(['gdown', ref, '-O', raw], check=True)
+            if subprocess.run(['gdown', ref, '-O', raw]).returncode or not zipfile.is_zipfile(raw):  # gdown gives up on a busy file: the direct address often still works
+                download('https://drive.usercontent.google.com/download?export=download&confirm=t&id=' + ref, raw)
+            if not zipfile.is_zipfile(raw):
+                raise SystemExit('Google Drive did not give the file (download quota); run again later')
             out = os.path.join(work, key + '.zip'); kept = dropped = 0
             with zipfile.ZipFile(raw) as a, zipfile.ZipFile(out, 'w', zipfile.ZIP_STORED, allowZip64=True) as b:
                 for i in a.infolist():
@@ -504,7 +507,7 @@ def copy(key):
             index = []
             for t, v in sorted(found.items()):
                 nm = t.split(':', 1)[1].replace('/', '_')
-                download(v['url'], os.path.join(folder, nm)); time.sleep(3)
+                download(v['url'], os.path.join(folder, nm)); time.sleep(12)
                 if hashlib.sha1(open(os.path.join(folder, nm), 'rb').read()).hexdigest() != v['sha1']:
                     raise SystemExit('checksum mismatch ' + nm)
                 index.append(dict(file=nm, page=v['page'], licence=v['licence'], width=v['width'], height=v['height']))
