@@ -29,6 +29,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - run: npm i --no-save playwright@1 && npx playwright install --with-deps chromium
       - name: LibriSpeech dev-clean from Hugging Face (CC BY 4.0), so every job starts at once
         env:
