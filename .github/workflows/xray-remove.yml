@@ -1,9 +1,9 @@
 name: Remove X-ray data no professional checked
-# Started by hand. Lists only unless "yes" is 1. The write token is the repository secret HF_TOKEN.
+# Started by hand. Lists only unless "apply" is 1. The write token is the repository secret HF_TOKEN.
 on:
   workflow_dispatch:
     inputs:
-      yes:
+      apply:
         description: '1 = delete; anything else only lists'
         default: '0'
 permissions:
@@ -21,10 +21,10 @@ jobs:
       - name: Remove
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          YES: ${{ inputs.yes }}
+          YES: ${{ inputs.apply }}
         run: python scripts/xray_remove.py
       - name: Record licence classes
-        if: inputs.yes == '1'
+        if: inputs.apply == '1'
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           KEY: licences
