@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       variants:
-        description: 'JSON list of {name, model, dtype, threads}'
+        description: 'JSON list of {name, model, dtype, threads, policy}'
         required: true
       streams:
         default: '4'
@@ -34,7 +34,7 @@ jobs:
     timeout-minutes: 120
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 20
       matrix:
         v: ${{ fromJSON(inputs.variants) }}
     name: ${{ matrix.v.name }}
@@ -57,6 +57,7 @@ jobs:
           MODEL: ${{ matrix.v.model }}
           DTYPE: ${{ toJSON(matrix.v.dtype) }}
           THREADS: ${{ matrix.v.threads }}
+          POLICY: ${{ matrix.v.policy }}
         run: nproc && node stt/bench.mjs
       - uses: actions/upload-artifact@v4
         if: always()
