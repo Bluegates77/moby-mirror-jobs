@@ -11,7 +11,25 @@ on:
 permissions:
   contents: read
 jobs:
+  audio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: LibriSpeech dev-clean, once for all variants
+        env:
+          STREAMS: ${{ inputs.streams }}
+        run: |
+          for u in https://openslr.trmal.net https://openslr.elda.org https://www.openslr.org; do
+            curl -sSfL --retry 4 --retry-delay 20 --retry-all-errors -A research-fetch -o dev.tar.gz $u/resources/12/dev-clean.tar.gz && tar xzf dev.tar.gz && break
+          done
+          python3 stt/prepare.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stt-audio
+          path: stt/run/audio
   bench:
+    needs: audio
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -26,14 +44,14 @@ jobs:
         with:
           node-version: '22'
       - run: npm i --no-save playwright@1 && npx playwright install --with-deps chromium
-      - name: Engine and audio
-        env:
-          STREAMS: ${{ inputs.streams }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: stt-audio
+          path: stt/run/audio
+      - name: Engine
         run: |
           mkdir -p stt/run/lib && cp stt/bench.html stt/run/
           for f in transformers.web.min.js ort.wasm.min.mjs ort-wasm-simd-threaded.mjs ort-wasm-simd-threaded.wasm; do curl -sSfL -A research-fetch -o stt/run/lib/$f https://middle-child.pages.dev/assets/vendor/ext/cohere/$f; done
-          curl -sSfL -A research-fetch https://www.openslr.org/resources/12/dev-clean.tar.gz | tar xz
-          python3 stt/prepare.py
       - name: Measure
         env:
           MODEL: ${{ matrix.v.model }}
