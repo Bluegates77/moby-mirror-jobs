@@ -51,7 +51,7 @@ def download(url, path):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=300) as r, open(path, 'wb') as f:
                 shutil.copyfileobj(r, f, 1 << 22)
-            return
+                return r.headers.get('Content-Disposition', '')
         except Exception as e:
             print('retry', i + 1, e, flush=True)
             wait = 20 * (i + 1)

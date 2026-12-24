@@ -362,6 +362,10 @@ def copy(key):
         if not found:
             raise SystemExit('no files listed on the page')
 
+        def named(header, u):
+            m = re.search(r'filename\*?=(?:UTF-8\'\')?"?([^";]+)', header or '')
+            return (urllib.parse.unquote(m.group(1)) if m else u.rsplit('=', 1)[1]).replace('/', '_').replace('..', '_')
+
         def name_of(u):
             for i in range(6):
                 try:
@@ -372,7 +376,27 @@ def copy(key):
                     last = err; time.sleep(10 * (i + 1))
             raise SystemExit('cannot name %s: %s' % (u, last))
         say(len(found), 'files', round(sum(found.values()) / 1e9, 3), 'GB')
-        if not dry:
+        if not dry and len(found) > 500:   # naming first asks the host for every file twice, which it refuses: take each once, two at a time, and name it from the reply
+            folder = os.path.join(work, 'named'); os.makedirs(folder, exist_ok=True)
+
+            def one(u):
+                part = os.path.join(folder, '.' + u.rsplit('=', 1)[1])
+                header = download(u, part)
+                if os.path.getsize(part) != found[u]:
+                    raise SystemExit('wrong size %s' % u)
+                return u, named(header, u), part
+            seen = collections.Counter()
+            with cf.ThreadPoolExecutor(2) as ex:
+                for i, (u, n, part) in enumerate(ex.map(one, sorted(found))):
+                    seen[n] += 1
+                    stem, ext = os.path.splitext(n)
+                    os.replace(part, os.path.join(folder, n if seen[n] == 1 else '%s~%d%s' % (stem, seen[n], ext)))
+                    if i % 500 == 0:
+                        say('  fetched', i + 1, 'of', len(found))
+            out = os.path.join(work, key + '.zip'); count = zip_up(folder, out)
+            rows[:] = []
+            push(api, key, out, key + '.zip', rows, files=count)
+        elif not dry:
             urls = sorted(found)
             with cf.ThreadPoolExecutor(8) as ex:
                 names = list(ex.map(name_of, urls))
