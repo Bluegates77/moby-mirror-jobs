@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       keys:
-        description: 'JSON list: totalseg, msd-lung, msd-liver, msd-pancreas, msd-colon, cpaisd, kidneyct, adrenal, sarcoma'
+        description: 'JSON list: totalseg, msd-lung, msd-liver, msd-pancreas, msd-colon, cpaisd, kidneyct, adrenal, sarcoma, chaos'
         required: true
       dry:
         description: '1 = build and show the check pictures, upload nothing to the dataset'

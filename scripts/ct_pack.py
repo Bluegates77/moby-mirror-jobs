@@ -55,6 +55,9 @@ SOURCES = {
     'sarcoma': dict(name='Soft-tissue-Sarcoma (The Cancer Imaging Archive)', url='https://www.cancerimagingarchive.net/collection/soft-tissue-sarcoma/', lic='CC BY 3.0', licUrl='https://creativecommons.org/licenses/by/3.0/',
                     who='An expert radiation oncologist drew the tumour outline on this patient\'s MRI; the publisher\'s file places it on this CT.'),
 }
+SOURCES['chaos'] = dict(name='CHAOS: healthy abdominal organs', url='https://zenodo.org/records/3431873', lic='CC BY-NC-SA 4.0', licUrl='https://creativecommons.org/licenses/by-nc-sa/4.0/',
+                        who='A potential liver donor with a healthy liver: no tumours, lesions or other disease (the publisher). The liver was outlined slice by slice by three radiology experts with 10, 12 and 28 years, by majority.')
+NC_DIR = 'scans/ct-noncommercial'   # non-commercial sources are kept apart, so they can be removed in one step
 FAILED = []   # regions or sources that could not be packed: the run ends red, after keeping what did pack
 
 
@@ -273,14 +276,23 @@ def spot(m):
     return [int(xx[j]), int(yy[j]), z]
 
 
-# sources whose OWN publisher says a medical professional declared these scans normal. Empty until one is read
-# on the publisher's page: a healthy case from any other source is refused, whatever its table says.
-NORMAL_BY = {}
+# sources whose OWN publisher says these scans are normal, on the word of medical professionals. One line goes in
+# only after it is read on the publisher's page: a healthy case from any other source is refused, whatever its table says.
+NORMAL_BY = {
+    # chaos.grand-challenge.org/Data: "potential liver donors, who have healthy (no tumors, lesions or any other diseases) liver";
+    # the challenge paper (arXiv 2001.06535, with a university radiology department): "healthy abdomen organs without any pathological abnormalities"
+    'chaos': 'liver donor candidates, University radiology department',
+}
 
 
 def metal(hu, sp):
     """mm3 of metal inside the patient (bone stays under 2500 HU): implants, clips, wires, fillings"""
     return float(((hu >= 2500) & body_mask(hu)).sum()) * sp[0] * sp[1] * sp[2]
+
+
+def placeholder_spacing(sp):
+    """a voxel size of exactly 1 x 1 x 1 mm in these collections is a filler, not a measurement: the scan would show stretched"""
+    return bool(np.allclose(sp, 1.0, atol=1e-6))
 
 
 def pack(cid, hu, sp, meta, lab=None, names=None, finding_labels=()):
@@ -291,6 +303,7 @@ def pack(cid, hu, sp, meta, lab=None, names=None, finding_labels=()):
     assert not (meta['h'] and finding_labels), cid + ': a healthy case with an outlined finding'
     hu = np.clip(hu, -1024, 3071).astype(np.int16)
     assert hu.ndim == 3 and min(hu.shape) >= 8, 'not a volume: %r' % (hu.shape,)
+    assert not meta['h'] or metal(hu, sp) <= 60, cid + ': metal inside the patient, so it is not shown as healthy'
     assert lab is None or lab.shape == hu.shape, cid + ': outlines and scan differ %r %r' % (lab.shape, hu.shape)
     body = body_mask(hu, None if lab is None else lab > 0)
     hu = np.where(body, hu, np.int16(-1024))
@@ -505,6 +518,9 @@ def src_msd(key):
             say(i, 'passed over: its outline is not on the same grid as its scan')
             continue
         m, sp = turned_nifti(got[i]['labelsTr'], mask=True)
+        if placeholder_spacing(sp):
+            say(i, 'passed over: its file gives no real voxel size')
+            continue
         hit = np.isin(m, marks)
         v = float(hit.sum() * sp[0] * sp[1] * sp[2])
         if v < 500:   # at least half a millilitre of outlined tumour, or it is not shown as diseased
@@ -760,13 +776,44 @@ def src_sarcoma():
     assert done, 'no sarcoma case could be packed'
 
 
+def src_chaos():
+    """a healthy upper abdomen from the portal venous CT of a liver donor candidate, the liver named"""
+    import pydicom
+    z = rzip('datasets/chaos-noncommercial/CHAOS_Train_Sets.zip')
+    cases = collections.defaultdict(lambda: ([], []))
+    for n in z.namelist():
+        m = re.match(r'Train_Sets/CT/(\d+)/(DICOM_anon/[^/]+\.dcm|Ground/[^/]+\.png)$', n)
+        if m:
+            cases[int(m.group(1))][0 if m.group(2).startswith('DICOM') else 1].append(n)
+    for cid in sorted(cases, key=lambda c: (-len(cases[c][0]), c)):   # the most slices first: the finest through the body
+        try:
+            dcms, gts = sorted(cases[cid][0]), sorted(cases[cid][1])
+            assert len(dcms) == len(gts) and dcms, 'slices and outlines differ in number'
+            blobs = [z.read(n) for n in dcms]
+            of = {str(pydicom.dcmread(io.BytesIO(b), stop_before_pixels=True).SOPInstanceUID): g for b, g in zip(blobs, gts)}
+            hu, sp, geo = dcm_series(blobs)
+            lab = np.stack([geo['turn'](np.array(Image.open(io.BytesIO(z.read(of[u])))) > 0) for u in geo['uids']]).astype(np.uint8)
+            assert lab.shape == hu.shape, 'outline and scan differ %r %r' % (lab.shape, hu.shape)
+            # outlines are paired to slices by file order; a wrong pairing puts them on air, fat and bone
+            on = hu[lab > 0]
+            share = float(((on > 40) & (on < 250)).mean()) if on.size else 0.0
+            say('donor', cid, 'slices', len(dcms), 'spacing', [round(v, 3) for v in sp], 'liver %.0f ml' % (on.size * sp[0] * sp[1] * sp[2] / 1000), 'on enhanced tissue %.3f' % share)
+            assert share > 0.95, 'the liver outline does not sit on the liver'
+            pack('ct-abdomen-normal-1', hu, sp, dict(region='abdomen', h=True, finding=None, title='Upper abdomen, healthy liver', src='chaos', case='donor-%d' % cid, win=WIN['soft'], contrast=True), lab, {1: 'Liver'})
+            return
+        except Exception as e:
+            say('donor', cid, 'skipped:', repr(e)[:200])
+    raise SystemExit('no healthy abdomen could be packed')
+
+
 def upload():
     files = [f for f in sorted(os.listdir(OUT)) if os.path.isfile(os.path.join(OUT, f))]
     say('files', files)
     if DRY or not files:
         return
     api = HfApi(token=TOKEN)
-    ops = [CommitOperationAdd(path_in_repo=OUT_DIR + '/' + f, path_or_fileobj=os.path.join(OUT, f)) for f in files]
+    into = NC_DIR if 'NC' in SOURCES[os.environ['KEY']]['lic'] else OUT_DIR
+    ops = [CommitOperationAdd(path_in_repo=into + '/' + f, path_or_fileobj=os.path.join(OUT, f)) for f in files]
     for i in range(8):
         try:
             api.create_commit(OUT_REPO, ops, repo_type='dataset', commit_message='CT cases: ' + os.environ['KEY'])
@@ -776,9 +823,9 @@ def upload():
             time.sleep(60 * (i + 1))
     else:
         raise SystemExit('could not commit')
-    have = {x.path: x for x in api.list_repo_tree(OUT_REPO, OUT_DIR, repo_type='dataset')}
+    have = {x.path: x for x in api.list_repo_tree(OUT_REPO, into, repo_type='dataset')}
     for f in files:
-        x = have.get(OUT_DIR + '/' + f)
+        x = have.get(into + '/' + f)
         assert x and x.size == os.path.getsize(os.path.join(OUT, f)), 'missing or wrong size after upload: ' + f
     say('uploaded and checked', len(files))
 
@@ -786,7 +833,7 @@ def upload():
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     k = os.environ['KEY']
-    {'totalseg': src_ts, 'kidneyct': src_kidney, 'cpaisd': src_stroke, 'adrenal': src_adrenal, 'sarcoma': src_sarcoma}.get(k, lambda: src_msd(k))()
+    {'totalseg': src_ts, 'kidneyct': src_kidney, 'cpaisd': src_stroke, 'adrenal': src_adrenal, 'sarcoma': src_sarcoma, 'chaos': src_chaos}.get(k, lambda: src_msd(k))()
     upload()
     if FAILED:
         raise SystemExit('could not fill: ' + ', '.join(FAILED))
