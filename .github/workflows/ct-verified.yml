@@ -1,0 +1,67 @@
+name: Copy professionally checked CT datasets
+# Each licence is re-read from its source before copying; files are checked after download and after upload.
+# Started by hand. The write token is the repository secret HF_TOKEN.
+on:
+  workflow_dispatch:
+    inputs:
+      keys:
+        description: 'JSON list of set keys (see scripts/ct_verified.py)'
+        required: true
+      dry:
+        description: '1 = check only, upload nothing'
+        default: '0'
+      parallel:
+        description: 'how many at once (Hugging Face allows 128 commits an hour)'
+        default: '3'
+permissions:
+  contents: read
+jobs:
+  dataset:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(inputs.parallel) }}
+      matrix:
+        key: ${{ fromJSON(inputs.keys) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q huggingface_hub idc-index-data==26.0.0 pandas pyarrow
+      - name: Make room
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost
+          sudo mkdir -p /mnt/work && sudo chown "$USER" /mnt/work
+      - name: Copy and verify
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          KEY: ${{ matrix.key }}
+          DRY: ${{ inputs.dry }}
+          PYTHONPATH: scripts
+          HF_XET_CHUNK_CACHE_SIZE_BYTES: '0'
+        run: |
+          # the roomier of the two disks
+          root=$(df --output=avail / | tail -1); mnt=$(df --output=avail /mnt | tail -1)
+          if [ "$mnt" -gt "$root" ]; then base=/mnt/work; else base="$RUNNER_TEMP/work"; fi
+          mkdir -p "$base/hf" "$base/x"
+          export HF_HOME="$base/hf" TMPDIR="$base" WORK="$base/x"
+          df -h / /mnt && python scripts/ct_verified.py
+  licences:
+    needs: dataset
+    if: always() && inputs.dry != '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q huggingface_hub
+      - name: Record licence classes
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          KEY: licences
+          PYTHONPATH: scripts
+        run: python scripts/ct_verified.py
