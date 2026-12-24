@@ -1,0 +1,47 @@
+name: Speech-to-text benchmark (browser)
+# Started by hand. Runs the site's own in-browser speech engine on public LibriSpeech audio.
+on:
+  workflow_dispatch:
+    inputs:
+      variants:
+        description: 'JSON list of {name, model, dtype, threads}'
+        required: true
+      streams:
+        default: '4'
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        v: ${{ fromJSON(inputs.variants) }}
+    name: ${{ matrix.v.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm i --no-save playwright@1 && npx playwright install --with-deps chromium
+      - name: Engine and audio
+        env:
+          STREAMS: ${{ inputs.streams }}
+        run: |
+          mkdir -p stt/run/lib && cp stt/bench.html stt/run/
+          for f in transformers.web.min.js ort.wasm.min.mjs ort-wasm-simd-threaded.mjs ort-wasm-simd-threaded.wasm; do curl -sSfL -A research-fetch -o stt/run/lib/$f https://middle-child.pages.dev/assets/vendor/ext/cohere/$f; done
+          curl -sSfL -A research-fetch https://www.openslr.org/resources/12/dev-clean.tar.gz | tar xz
+          python3 stt/prepare.py
+      - name: Measure
+        env:
+          MODEL: ${{ matrix.v.model }}
+          DTYPE: ${{ toJSON(matrix.v.dtype) }}
+          THREADS: ${{ matrix.v.threads }}
+        run: nproc && node stt/bench.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stt-${{ matrix.v.name }}
+          path: result.json
