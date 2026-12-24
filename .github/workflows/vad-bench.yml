@@ -28,7 +28,7 @@ jobs:
       fail-fast: false
       max-parallel: 20
       matrix:
-        detector: [loudness, earshot, silero, webrtc, ours]
+        detector: [site, loudness, earshot, silero, webrtc, ours]
         condition: [clean, quiet-mic, office-10, cafeteria-5, hallway-10, cafeteria-15, office-5]
     steps:
       - uses: actions/checkout@v4

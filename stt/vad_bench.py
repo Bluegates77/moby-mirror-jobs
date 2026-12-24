@@ -140,7 +140,30 @@ def ours(x, probs, noisy_th, near):
     return out
 
 
-DETECTORS = {'loudness': loudness, 'earshot': earshot_det, 'silero': silero, 'webrtc': webrtc, 'ours': earshot_det}
+def site(x):
+    """What the site does today (src/parts/modelrun.js): 4096-sample blocks, voice if RMS >= 0.012."""
+    return 4096, [1.0 if np.sqrt(np.mean(x[i:i + 4096] ** 2)) >= 0.012 else 0.0 for i in range(0, len(x) - 4095, 4096)]
+
+
+def site_segments(frame, scores):
+    """Its stretches: everything since the last cut is kept; cut after 0.6 s of quiet; a stretch with no voice is never read."""
+    out, start, voiced, quiet = [], 0, False, 0.0
+    for i, s in enumerate(scores):
+        end = (i + 1) * frame
+        if s:
+            voiced, quiet = True, 0.0
+        else:
+            quiet += frame / SR
+        if (voiced and quiet >= 0.6) or end - start >= 24 * SR:
+            if voiced:
+                out.append((start, end))
+            start, voiced, quiet = end, False, 0.0
+    if voiced:
+        out.append((start, len(scores) * frame))
+    return out
+
+
+DETECTORS = {'site': site, 'loudness': loudness, 'earshot': earshot_det, 'silero': silero, 'webrtc': webrtc, 'ours': earshot_det}
 
 
 def segments(frame, scores, threshold):
@@ -197,11 +220,11 @@ def run(detector, condition):
     t = time.perf_counter()
     frame, scores = DETECTORS[detector](x)
     took = time.perf_counter() - t
-    binary = detector in ('loudness', 'webrtc')
+    binary = detector in ('loudness', 'webrtc', 'site')
     if detector == 'ours':
         results = {f'{th}/{near}': measure(segments(frame, ours(x, scores, th, near), 0.5), truth) for th in (0.6, 0.75, 0.9) for near in (0.3, 0.5, 0.7)}
     else:
-        results = {str(th): measure(segments(frame, scores, th), truth) for th in ([0.5] if binary else [0.2, 0.35, 0.5, 0.7])}
+        results = {str(th): measure(site_segments(frame, scores) if detector == 'site' else segments(frame, scores, th), truth) for th in ([0.5] if binary else [0.2, 0.35, 0.5, 0.7])}
     out = {'detector': detector, 'condition': condition, 'audioSecs': round(len(x) / SR, 1), 'msPerSecond': round(1000 * took / (len(x) / SR), 3),
            'thresholds': results}
     json.dump(out, open('result.json', 'w'), indent=1)
