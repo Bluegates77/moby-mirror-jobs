@@ -381,10 +381,14 @@ def copy(key):
 
             def one(u):
                 part = os.path.join(folder, '.' + u.rsplit('=', 1)[1])
-                header = download(u, part)
-                if os.path.getsize(part) != found[u]:
-                    raise SystemExit('wrong size %s' % u)
-                return u, named(header, u), part
+                for i in range(5):   # a cut-off transfer is tried again, not given up on
+                    header = download(u, part)
+                    got = os.path.getsize(part)
+                    if got == found[u]:
+                        return u, named(header, u), part
+                    say('  wrong size', got, 'for', found[u], 'try', i + 1)
+                    time.sleep(30 * (i + 1))
+                raise SystemExit('wrong size %s' % u)
             seen = collections.Counter()
             with cf.ThreadPoolExecutor(2) as ex:
                 for i, (u, n, part) in enumerate(ex.map(one, sorted(found))):
