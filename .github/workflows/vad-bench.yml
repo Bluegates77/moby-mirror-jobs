@@ -1,5 +1,5 @@
 name: Speech detectors, side by side
-# Started by hand. Four detectors in five listening conditions on public recordings: 20 jobs at once.
+# Started by hand. Detectors across listening conditions on public recordings, 20 jobs at once.
 on:
   workflow_dispatch:
 permissions:
@@ -28,8 +28,8 @@ jobs:
       fail-fast: false
       max-parallel: 20
       matrix:
-        detector: [loudness, earshot, silero, webrtc]
-        condition: [clean, quiet-mic, office-10, cafeteria-5, hallway-10]
+        detector: [loudness, earshot, silero, webrtc, ours]
+        condition: [clean, quiet-mic, office-10, cafeteria-5, hallway-10, cafeteria-15, office-5]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,7 +42,7 @@ jobs:
           name: vadset
           path: vadset
       - run: pip install -q numpy soundfile
-      - if: matrix.detector == 'earshot'
+      - if: matrix.detector == 'earshot' || matrix.detector == 'ours'
         run: pip install -q earshot==1.2.2
       - if: matrix.detector == 'silero'
         run: pip install -q --index-url https://download.pytorch.org/whl/cpu torch torchaudio && pip install -q silero-vad onnxruntime

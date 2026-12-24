@@ -15,7 +15,8 @@ import soundfile as sf
 SR = 16000
 ROOMS = {'office': 'OOFFICE', 'cafeteria': 'PCAFETER', 'hallway': 'OHALLWAY'}
 CONDITIONS = {'clean': (None, None, 0), 'quiet-mic': (None, None, -30), 'office-10': ('office', 10, 0),
-              'cafeteria-5': ('cafeteria', 5, 0), 'hallway-10': ('hallway', 10, 0)}
+              'cafeteria-5': ('cafeteria', 5, 0), 'hallway-10': ('hallway', 10, 0),
+              'cafeteria-15': ('cafeteria', 15, 0), 'office-5': ('office', 5, 0)}
 
 
 def fetch(url, path):
@@ -118,7 +119,28 @@ def webrtc(x):
     return 480, [1.0 if v.is_speech(pcm[i:i + 960], SR) else 0.0 for i in range(0, len(pcm) - 959, 960)]
 
 
-DETECTORS = {'loudness': loudness, 'earshot': earshot_det, 'silero': silero, 'webrtc': webrtc}
+def ours(x, probs, noisy_th, near):
+    """Earshot, made stricter only when the room is loud.
+    level = how loud the speaker is (from frames Earshot is sure about, last 20 s), floor = the quietest tenth.
+    Quiet room: Earshot at 0.5. Loud room (voice under 4x the floor): Earshot must be surer, and the sound must
+    reach `near` of the speaker's own level, so people talking further away do not keep a sentence open."""
+    frame, held, out = 256, 0.0, []
+    every, sure = [], []
+    for i, p in enumerate(probs):
+        e = float(np.sqrt(np.mean(x[i * frame:(i + 1) * frame] ** 2)))
+        held = max(e, held * 0.92)            # about 200 ms, so soft consonants stay with their word
+        every.append(e); every = every[-625:]
+        if p >= 0.8:
+            sure.append(e); sure = sure[-1250:]
+        if i % 16 == 0:                        # re-estimate four times a second
+            floor = float(np.percentile(every, 10))
+            level = float(np.percentile(sure, 75)) if len(sure) > 30 else None
+        noisy = level is not None and level < 4 * floor * 2
+        out.append(float(held >= near * level and p >= noisy_th) if noisy else float(p >= 0.5))
+    return out
+
+
+DETECTORS = {'loudness': loudness, 'earshot': earshot_det, 'silero': silero, 'webrtc': webrtc, 'ours': earshot_det}
 
 
 def segments(frame, scores, threshold):
@@ -176,8 +198,12 @@ def run(detector, condition):
     frame, scores = DETECTORS[detector](x)
     took = time.perf_counter() - t
     binary = detector in ('loudness', 'webrtc')
+    if detector == 'ours':
+        results = {f'{th}/{near}': measure(segments(frame, ours(x, scores, th, near), 0.5), truth) for th in (0.6, 0.75, 0.9) for near in (0.3, 0.5, 0.7)}
+    else:
+        results = {str(th): measure(segments(frame, scores, th), truth) for th in ([0.5] if binary else [0.2, 0.35, 0.5, 0.7])}
     out = {'detector': detector, 'condition': condition, 'audioSecs': round(len(x) / SR, 1), 'msPerSecond': round(1000 * took / (len(x) / SR), 3),
-           'thresholds': {str(th): measure(segments(frame, scores, th), truth) for th in ([0.5] if binary else [0.2, 0.35, 0.5, 0.7])}}
+           'thresholds': results}
     json.dump(out, open('result.json', 'w'), indent=1)
     print(json.dumps(out, indent=1))
 
