@@ -255,6 +255,47 @@ def many_files(api, key, items, work, rows, label, most=None):
         push(api, key, out, name, rows, part=n, signature=sig, files=count)
 
 
+def many_named(api, key, found, work, rows, named, size=1000):
+    """Files whose names are known only from the reply: fetched two at a time and uploaded every `size` files, so a run stopped by the time limit keeps what it did."""
+    urls = sorted(found)
+    stored = ours(api, 'datasets/' + key)
+    have = {r['part']: r for r in rows if 'part' in r}
+    for n, start in enumerate(range(0, len(urls), size)):
+        part = urls[start:start + size]
+        name = '%s-part%03d.zip' % (key, n)
+        sig = hashlib.sha256('\n'.join('%s %d' % (u, found[u]) for u in part).encode()).hexdigest()
+        if n in have and have[n].get('signature') == sig and name in stored and stored[name].size == have[n]['bytes']:
+            say('already there', name); continue
+        folder = os.path.join(work, 'named'); shutil.rmtree(folder, ignore_errors=True)
+        inner = os.path.join(folder, 'part%03d' % n); os.makedirs(inner)   # its own folder, so equal names in two parts do not overwrite each other when unpacked
+
+        def one(u):
+            tmp = os.path.join(inner, '.' + u.rsplit('=', 1)[1])
+            for i in range(5):   # a cut-off transfer is tried again, not given up on
+                header = download(u, tmp)
+                got = os.path.getsize(tmp)
+                if got == found[u]:
+                    return named(header, u), tmp
+                say('  wrong size', got, 'for', found[u], 'try', i + 1)
+                time.sleep(30 * (i + 1))
+            raise SystemExit('wrong size %s' % u)
+        seen = collections.Counter()
+        with cf.ThreadPoolExecutor(2) as ex:
+            for i, (nm, tmp) in enumerate(ex.map(one, part)):
+                seen[nm] += 1
+                stem, ext = os.path.splitext(nm)
+                os.replace(tmp, os.path.join(inner, nm if seen[nm] == 1 else '%s~%d%s' % (stem, seen[nm], ext)))
+                if i % 500 == 0:
+                    say('  fetched', start + i + 1, 'of', len(urls))
+        out = os.path.join(work, name)
+        count = zip_up(folder, out)
+        if count != len(part):
+            raise SystemExit('expected %d files in %s, got %d' % (len(part), name, count))
+        shutil.rmtree(folder)
+        rows[:] = [r for r in rows if r.get('part') != n]
+        push(api, key, out, name, rows, part=n, signature=sig, files=count)
+
+
 def one_file(api, key, e, work, rows, name, url, size, algo, checksum):
     stored = name.replace('/', '_')
     stored_now = ours(api, 'datasets/' + key)
@@ -377,29 +418,7 @@ def copy(key):
             raise SystemExit('cannot name %s: %s' % (u, last))
         say(len(found), 'files', round(sum(found.values()) / 1e9, 3), 'GB')
         if not dry and len(found) > 500:   # naming first asks the host for every file twice, which it refuses: take each once, two at a time, and name it from the reply
-            folder = os.path.join(work, 'named'); os.makedirs(folder, exist_ok=True)
-
-            def one(u):
-                part = os.path.join(folder, '.' + u.rsplit('=', 1)[1])
-                for i in range(5):   # a cut-off transfer is tried again, not given up on
-                    header = download(u, part)
-                    got = os.path.getsize(part)
-                    if got == found[u]:
-                        return u, named(header, u), part
-                    say('  wrong size', got, 'for', found[u], 'try', i + 1)
-                    time.sleep(30 * (i + 1))
-                raise SystemExit('wrong size %s' % u)
-            seen = collections.Counter()
-            with cf.ThreadPoolExecutor(2) as ex:
-                for i, (u, n, part) in enumerate(ex.map(one, sorted(found))):
-                    seen[n] += 1
-                    stem, ext = os.path.splitext(n)
-                    os.replace(part, os.path.join(folder, n if seen[n] == 1 else '%s~%d%s' % (stem, seen[n], ext)))
-                    if i % 500 == 0:
-                        say('  fetched', i + 1, 'of', len(found))
-            out = os.path.join(work, key + '.zip'); count = zip_up(folder, out)
-            rows[:] = []
-            push(api, key, out, key + '.zip', rows, files=count)
+            many_named(api, key, found, work, rows, named)
         elif not dry:
             urls = sorted(found)
             with cf.ThreadPoolExecutor(8) as ex:
