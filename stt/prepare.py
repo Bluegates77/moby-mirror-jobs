@@ -1,12 +1,14 @@
-# LibriSpeech dev-clean (openslr.org/12, CC BY 4.0): six dictations of about 40 s, sentences joined with short pauses
-import glob, json, os, random, subprocess, array
+# LibriSpeech dev-clean (openslr/librispeech_asr on Hugging Face, CC BY 4.0): six dictations of about 40 s, sentences joined with short pauses
+import io, json, os, random
+import soundfile
 random.seed(7)
+import pyarrow.parquet as pq
 trans = {}
-for f in glob.glob('LibriSpeech/dev-clean/*/*/*.trans.txt'):
-    for line in open(f):
-        k, t = line.strip().split(' ', 1); trans[k] = (os.path.join(os.path.dirname(f), k + '.flac'), t.lower())
-def pcm(p):
-    return subprocess.run(['ffmpeg', '-v', 'error', '-i', p, '-f', 'f32le', '-ac', '1', '-ar', '16000', '-'], capture_output=True, check=True).stdout
+for r in pq.read_table('dev.parquet', columns=['id', 'text', 'audio']).to_pylist():
+    trans[r['id']] = (r['audio']['bytes'], r['text'].lower())
+def pcm(data):   # LibriSpeech is already 16 kHz mono
+    a, rate = soundfile.read(io.BytesIO(data), dtype='float32'); assert rate == 16000 and a.ndim == 1
+    return a.tobytes()
 os.makedirs('stt/run/audio', exist_ok=True)
 keys = sorted(trans); random.shuffle(keys); streams = []; k = 0
 for n in range(int(os.environ.get('STREAMS', '6'))):

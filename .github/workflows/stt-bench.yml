@@ -11,25 +11,7 @@ on:
 permissions:
   contents: read
 jobs:
-  audio:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - name: LibriSpeech dev-clean, once for all variants
-        env:
-          STREAMS: ${{ inputs.streams }}
-        run: |
-          for u in https://openslr.trmal.net https://openslr.elda.org https://www.openslr.org; do
-            curl -sSfL --retry 4 --retry-delay 20 --retry-all-errors -A research-fetch -o dev.tar.gz $u/resources/12/dev-clean.tar.gz && tar xzf dev.tar.gz && break
-          done
-          python3 stt/prepare.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: stt-audio
-          path: stt/run/audio
   bench:
-    needs: audio
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -44,10 +26,13 @@ jobs:
         with:
           node-version: '22'
       - run: npm i --no-save playwright@1 && npx playwright install --with-deps chromium
-      - uses: actions/download-artifact@v4
-        with:
-          name: stt-audio
-          path: stt/run/audio
+      - name: LibriSpeech dev-clean from Hugging Face (CC BY 4.0), so every job starts at once
+        env:
+          STREAMS: ${{ inputs.streams }}
+        run: |
+          pip install -q pyarrow soundfile
+          curl -sSfL --retry 5 --retry-delay 10 --retry-all-errors -A research-fetch -o dev.parquet https://huggingface.co/datasets/openslr/librispeech_asr/resolve/main/clean/validation/0000.parquet
+          python3 stt/prepare.py
       - name: Engine
         run: |
           mkdir -p stt/run/lib && cp stt/bench.html stt/run/
