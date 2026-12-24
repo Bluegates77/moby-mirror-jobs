@@ -44,6 +44,8 @@ jobs:
           DTYPE: ${{ toJSON(matrix.v.dtype) }}
           THREADS: ${{ matrix.v.threads }}
           POLICY: ${{ matrix.v.policy }}
+          PERSIST: ${{ matrix.v.persist }}
+          PROXY: ${{ matrix.v.proxy }}
         run: nproc && node stt/bench.mjs
       - uses: actions/upload-artifact@v4
         if: always()

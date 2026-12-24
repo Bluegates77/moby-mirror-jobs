@@ -398,7 +398,7 @@ WIN = dict(brain=[40, 80], angio=[80, 320], stroke=[35, 40], lung=[-600, 1500], 
 TS_PICK = [   # id, region, study types, window, title
     ('ct-head-normal-1', 'head', ['ct angiography head'], 'angio', 'Head, with contrast in the arteries'),
     ('ct-neck-normal-1', 'neck', ['ct neck'], 'soft', 'Neck'),
-    ('ct-chest-normal-1', 'chest', ['ct thorax-chest', 'ct thorax'], 'lung', 'Chest'),
+    ('ct-chest-normal-1', 'chest', ['ct thorax-chest', 'ct thorax', 'ct chest', 'ct thorax-neck', 'ct thorax-abdomen', 'ct thorax-abdomen-pelvis', 'ct neck-thorax-abdomen-pelvis'], 'lung', 'Chest'),
     ('ct-heart-normal-1', 'heart', ['ct heart', 'ct heart-thorakale aorta'], 'media', 'Heart and great vessels'),
     ('ct-abdomen-normal-1', 'abdomen', ['ct abdomen-pelvis'], 'soft', 'Abdomen and pelvis'),
     ('ct-spine-normal-1', 'spine', ['ct spine'], 'bone', 'Spine'),
@@ -472,6 +472,12 @@ def src_ts():
                 if litres < 2.5:
                     say(cid, 'passed over', sid, ': only %.1f litres of lung in the picture' % litres)
                     continue
+                z_ = np.where(np.isin(lab, lungs).any(axis=(1, 2)))[0]   # a longer scan is cut to the lungs, with 30 mm either side
+                pad = int(round(30 / sp[0]))
+                lo, hi = max(0, int(z_[0]) - pad), min(hu.shape[0], int(z_[-1]) + 1 + pad)
+                hu, lab = hu[lo:hi], lab[lo:hi]
+                here = set(int(v) for v in np.unique(lab))
+                names = {i: n for i, n in names.items() if i in here}
             used.add(sid)
             say(cid, '<-', sid, r['study_type'], r['age'], r['gender'], k, 'organs')
             pack(cid, hu, sp, dict(region=region, h=True, title=title, src='totalseg', case=sid, win=WIN[win], age=int(float(r['age'] or 0)), sex=r['gender'].upper(), contrast=True if 'angiography' in r['study_type'] else None), lab, names)
