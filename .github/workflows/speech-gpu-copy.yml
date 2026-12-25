@@ -1,0 +1,17 @@
+name: Copy the browser speech models to Hugging Face
+on:
+  workflow_dispatch:
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -q "huggingface_hub>=0.34"
+      - name: Copy and verify
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: python scripts/speech_gpu_copy.py
