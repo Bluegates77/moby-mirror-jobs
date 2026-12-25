@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       variants:
-        description: 'JSON list of {name, system (theirs|ours), feed (direct|mic), model (nano|large), speech (|medical), cond (|quiet|office10|cafe5), proc (|none|ns|agc|ec)}'
+        description: 'JSON list of {name, system (theirs|vad|vadraw|ours), feed (direct|mic), model (nano|large), speech (|medical), cond (|quiet|office10|cafe5), proc (|none|ns|agc|ec)}'
         required: true
       streams:
         default: '8'

@@ -6,9 +6,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 const SYSTEM = process.env.SYSTEM, FEED = process.env.FEED, MODEL = process.env.MODEL || 'nano';
+const VAD = SYSTEM === 'vad' || SYSTEM === 'vadraw';   /* the unchanged engine with its loudness rule swapped for the speech detector: 'vad' with the site's quiet-microphone wrapper round it, 'vadraw' the bare detector */
 const root = path.resolve('h2h-root'); fs.rmSync(root, { recursive: true, force: true }); fs.mkdirSync(root);
 if (SYSTEM === 'ours') { fs.cpSync('stt/ours', root, { recursive: true }); fs.copyFileSync('stt/h2h/ours.js', path.join(root, 'h2h.js')); fs.copyFileSync('stt/h2h/ours.html', path.join(root, 'index.html')); }
-else { fs.cpSync('earshot/app', root, { recursive: true }); fs.copyFileSync('stt/h2h/theirs.js', path.join(root, 'h2h.js')); fs.writeFileSync(path.join(root, 'index.html'), '<!doctype html><meta charset="utf-8"><title>h2h theirs</title><script type="module" src="h2h.js"></script>'); }
+else { fs.cpSync('earshot/app', root, { recursive: true }); fs.copyFileSync('stt/h2h/theirs.js', path.join(root, 'h2h.js')); fs.writeFileSync(path.join(root, 'index.html'), '<!doctype html><meta charset="utf-8"><title>h2h theirs</title>' + (VAD ? '<script src="gate.js"></script>' : '') + '<script type="module" src="h2h.js"></script>'); }
+if (VAD) {   /* one line of the built live session is swapped; everything else is as published */
+  const f = path.join(root, 'js/live.js'), was = 'const speech = e > Math.max(MIN_SPEECH_RMS, 3 * floor);', src = fs.readFileSync(f, 'utf8');
+  if (src.split(was).length !== 2) throw new Error('the loudness rule is not where it was');
+  fs.writeFileSync(f, src.replace(was, 'const speech = globalThis.vadGate(f);'));
+  fs.copyFileSync('stt/ours/speechgpu.js', path.join(root, 'gate.js'));
+  fs.mkdirSync(path.join(root, 'assets/vendor/ext/speechgate'), { recursive: true }); fs.copyFileSync('stt/ours/assets/vendor/ext/speechgate/speechgate.wasm', path.join(root, 'assets/vendor/ext/speechgate/speechgate.wasm'));
+}
 fs.cpSync('stt/run/audio', path.join(root, 'audio'), { recursive: true });
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.wav': 'audio/wav' };
 const server = http.createServer((req, res) => {
@@ -40,17 +48,18 @@ for (const s of set.streams) {
   if (process.env.PROC) await page.addInitScript((off) => { const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     navigator.mediaDevices.getUserMedia = (c) => real({ ...c, audio: { echoCancellation: !/none|ec/.test(off), noiseSuppression: !/none|ns/.test(off), autoGainControl: !/none|agc/.test(off) } }); }, process.env.PROC);
   page.on('console', (m) => console.log(m.text().slice(0, 300))); page.on('pageerror', (e) => console.log('page error', e.message.slice(0, 600)));
-  await page.goto('http://127.0.0.1:8790/?feed=' + FEED + '&model=' + MODEL);
+  await page.goto('http://127.0.0.1:8790/?feed=' + FEED + '&model=' + MODEL + '&vad=' + (VAD ? SYSTEM : ''));
   await page.waitForFunction(() => window.ready && window.load, null, { timeout: 120000 });
   await page.evaluate(() => window.load(), { timeout: 900000 });
   const r = await page.evaluate(([name, secs]) => window.one(name, secs), ['audio/' + s.file, secs]);
   await ctx.close();
+  if (VAD && !(r.gate && r.gate.frames)) throw new Error('the detector was never asked');
   const ref = words(s.text), al = align(ref, words(r.final)); errs += al.errors; n += ref.length; stops.push(r.stop);
   const spoken = []; for (const u of s.utts) { const w = words(u.text); w.forEach((_, i) => spoken.push(u.start + (u.end - u.start) * (i + 1) / w.length)); }
   const seen = new Array(ref.length).fill(null); for (const sh of r.shown) align(ref, words(sh.text)).hit.forEach((x, i) => { if (x && seen[i] === null) seen[i] = sh.at; });
   seen.forEach((t, i) => { if (t !== null) lags.push(t - spoken[i]); });
   const f = r.shown.find((x) => x.text.trim()); if (f) firsts.push(f.at - s.utts[0].start);
-  streams.push({ file: s.file, errors: al.errors, words: ref.length, final: r.final, heardSecs: r.heardSecs || null });
+  streams.push({ file: s.file, errors: al.errors, words: ref.length, final: r.final, heardSecs: r.heardSecs || null, gate: r.gate || null });
   console.log('stream', s.file, 'errors', al.errors, '/', ref.length);
 }
 lags.sort((x, y) => x - y);
