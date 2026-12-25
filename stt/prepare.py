@@ -36,7 +36,7 @@ def condition(buf):
     if COND == 'quiet': x = x * 0.01
     return np.clip(x, -1, 1).astype('float32').tobytes()
 os.makedirs('stt/run/audio', exist_ok=True)
-keys = sorted(trans); random.shuffle(keys); streams = []; k = 0
+keys = sorted(trans); random.shuffle(keys); streams = []; k = int(os.environ.get('SKIP') or 0)   # SKIP: leave out the first clips, for a set nothing was tuned on
 for n in range(int(os.environ.get('STREAMS', '6'))):
     buf = bytearray(4 * 8000); utts = []
     while len(buf) / 4 / 16000 < 36:

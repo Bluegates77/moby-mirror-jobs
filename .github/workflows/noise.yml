@@ -9,6 +9,8 @@ on:
         required: true
       streams:
         default: '8'
+      skip:
+        default: '0'
 permissions:
   contents: read
 jobs:
@@ -39,6 +41,7 @@ jobs:
       - name: Recordings (LibriSpeech CC BY 4.0, doctors dictating MIT, rooms from DEMAND CC BY 4.0)
         env:
           STREAMS: ${{ inputs.streams }}
+          SKIP: ${{ inputs.skip }}
           SPEECH: ${{ matrix.v.speech }}
           COND: ${{ matrix.v.cond }}
         run: |
