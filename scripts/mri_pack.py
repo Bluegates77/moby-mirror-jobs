@@ -226,11 +226,11 @@ LEVEL = {1: 'lowest lumbar disc', 2: 'second disc from the bottom', 3: 'third di
 
 
 def spine_picks(rows):
-    """one finding per case, at one level, so the title is the whole story of what was graded as abnormal in that column"""
+    """the candidates for each kind, best first: one finding at one level, so the title is the whole story of what was graded as abnormal in that column"""
     by = collections.defaultdict(list)
     for r in rows:
         by[r['Patient']].append({k: int(float(v or 0)) for k, v in r.items() if k != 'Patient'})
-    out, used = [], set()
+    out = []
     for kind, finding, title, want in SPINE:
         cand = []
         for p, levels in by.items():
@@ -245,14 +245,16 @@ def spine_picks(rows):
             others = sum(1 for x in levels if x is not hit[0] and (x['Modic'] or x['Disc narrowing'] or x['Pfirrman grade'] >= 4))
             cand.append((others, hit[0]['IVD label'], int(p), p, hit[0]))
         cand.sort()
-        for others, level, _, p, x in cand:
-            if p in used:
-                continue
-            used.add(p)
-            out.append((p, finding, '%s, %s' % (title, LEVEL[level]), x))
-            if sum(1 for o in out if o[1] == finding) >= want:
-                break
+        out.extend((p, finding, '%s, %s' % (title, LEVEL[level]), x, want) for others, level, _, p, x in cand)
     return out
+
+
+def saturated(image):
+    """some of the source's own files are clipped: a large part of the body sits at the top value, and no window brings it back"""
+    import SimpleITK as sitk
+    a = sitk.GetArrayViewFromImage(image)
+    b = a[a > 0]
+    return not b.size or float((b >= b.max()).mean()) > 0.02
 
 
 def src_spine():
@@ -265,16 +267,24 @@ def src_spine():
     z = rzip('datasets/spider-spine-mri/images.zip')
     have = set(z.namelist())
     name = lambda p, s: next((n for n in have if n.endswith('/%s_%s.mha' % (p, s)) or n == '%s_%s.mha' % (p, s)), None)
-    count = collections.Counter()
-    for p, finding, title, x in spine_picks([r for r in rows if name(r['Patient'], 't1') and name(r['Patient'], 't2')]):
-        t2 = read(z.read(name(p, 't2')), 't2.mha')
-        t1 = onto(read(z.read(name(p, 't1')), 't1.mha'), t2)
+    count, used, wanted = collections.Counter(), set(), {}
+    for p, finding, title, x, want in spine_picks([r for r in rows if name(r['Patient'], 't1') and name(r['Patient'], 't2')]):
+        wanted[finding] = want
+        if p in used or count[finding] >= want:
+            continue
+        t2, own1 = read(z.read(name(p, 't2')), 't2.mha'), read(z.read(name(p, 't1')), 't1.mha')
+        if saturated(t2) or saturated(own1):
+            say(p, 'passed over: the source image is saturated')
+            continue
+        used.add(p)
+        t1 = onto(own1, t2)
         a2, sp = turned(t2)
         a1, _ = turned(t1)
         count[finding] += 1
         say(p, title, x)
         pack('mr-spine-%s-%d' % (finding, count[finding]), [('t2', 'T2', a2), ('t1', 'T1', a1)], sp,
-             dict(region='spine', h=False, finding=finding, title=title, src='spine', case='patient %s' % p, planes=['sagittal', 'axial', 'coronal']))
+             dict(region='spine', h=False, finding=finding, title=title, src='spine', case='patient %s' % p, planes=['sagittal']))   # taken as thick side slices: other planes rebuilt from them cannot be read
+    assert len(wanted) == len(SPINE) and all(count[f] == n for f, n in wanted.items()), 'too few clear cases: %r' % dict(count)
 
 
 def src_hcc(want=4):
