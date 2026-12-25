@@ -1,4 +1,4 @@
-"""Copies CT sets that a medical professional labelled or checked into our dataset, one set per run.
+"""Copies CT and MRI sets that a medical professional labelled or checked into our dataset, one set per run.
 Env: KEY (a name in SETS, or 'licences', or 'fracturemnist'), HF_TOKEN, optional DRY=1 (check the licence and list the files only).
 The licence is read again from the publisher before anything is copied; a mismatch stops the run.
 Every file is checked against the publisher's size (and checksum where it gives one) after download and against ours after upload.
@@ -47,6 +47,18 @@ SETS = {
         who='an abdominal radiologist', what='abdominal CT, pancreas and pancreatic tumours outlined'),
     'msd-colon': dict(kind='msd', ref='Task10_Colon', lic='CC BY-SA 4.0', cls=SA,
         who='a radiologist', what='abdominal CT of colon cancer, primary tumour outlined'),
+    # MRI (2026-12-25)
+    'spider-spine-mri': dict(kind='zenodo', ref='10159290', lic='CC BY 4.0', cls=OK,
+        who='an expert musculoskeletal radiologist scored every disc level (the paper); outlines by a medical trainee under supervision',
+        what='sagittal lumbar spine MRI (T1, T2) with a grading of every disc level'),
+    'liverhccseg-mri': dict(kind='zenodo', ref='8179129', lic='CC BY 4.0', cls=OK,
+        who='two board-certified abdominal radiologists read all images',
+        what='multiphase liver MRI of hepatocellular carcinoma, liver and tumour outlined'),
+    'ms-lesion-mri': dict(kind='mendeley', ref='8bctsm8jz7', lic='CC BY 4.0', cls=OK,
+        who='three radiologists and neurologists segmented and validated the lesions',
+        what='brain MRI (T1, T2, FLAIR) of people with multiple sclerosis, lesions outlined'),
+    'msd-brain-mri': dict(kind='msd', ref='Task01_BrainTumour', lic='CC BY-SA 4.0', cls=SA,
+        who='board-certified neuroradiologists approved the outlines', what='brain MRI of glioma, four sequences, tumour parts outlined'),
 }
 
 
