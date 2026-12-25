@@ -20,7 +20,6 @@ jobs:
           retention-days: 1
           name: vadset
           path: vadset
-          retention-days: 1
   bench:
     needs: set
     runs-on: ubuntu-latest
