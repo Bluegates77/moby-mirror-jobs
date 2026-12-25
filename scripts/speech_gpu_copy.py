@@ -1,10 +1,12 @@
 """Our fallback copy of the browser speech models (Cohere Transcribe 2.0, 4-bit ONNX, Apache-2.0): each file is
 fetched from the publisher's pinned revision, checked against its size and SHA-256, and uploaded under
-moby-models/speech-gpu/. One commit per model; then the licence lines."""
-import datetime, hashlib, io, json, os, shutil
+moby-models/speech-gpu/ of the OPEN dataset (the big one is gated: visitors get 401). One commit per model;
+then the licence lines, and the copy first made in the gated dataset is removed."""
+import datetime, hashlib, io, json, os, shutil, urllib.request
 from huggingface_hub import HfApi, CommitOperationAdd, hf_hub_download
 
-REPO = 'Middle-child/moby-public-assets'
+REPO = 'Middle-child/moby-site-files'      # open: what visitors can read
+BIG = 'Middle-child/moby-public-assets'     # gated: holds LICENCE_CLASSES.json
 SPECS = {
  "rjwittams/cohere-transcribe-2-nano-onnx-q4": {
   "rev": "9cc0018099d977756fb517f2f03c118a7661b661",
@@ -67,6 +69,8 @@ SPECS = {
 }
 
 api = HfApi()
+APACHE = urllib.request.urlopen('https://www.apache.org/licenses/LICENSE-2.0.txt', timeout=60).read()
+assert b'Apache License' in APACHE
 for repo, s in SPECS.items():
     dest = 'moby-models/speech-gpu/' + repo.replace('/', '__')
     work = '/tmp/' + repo.split('/')[1]
@@ -82,6 +86,7 @@ for repo, s in SPECS.items():
     credit = ('Cohere Transcribe 2.0 (Cohere Labs), 4-bit ONNX conversion from https://huggingface.co/%s at revision %s.\n'
               'Licence: Apache-2.0 (the model card). Copied unchanged.\n') % (repo, s['rev'])
     ops.append(CommitOperationAdd(dest + '/CREDITS.txt', io.BytesIO(credit.encode())))
+    ops.append(CommitOperationAdd(dest + '/LICENSE', io.BytesIO(APACHE)))
     api.create_commit(REPO, ops, repo_type='dataset', commit_message='speech models: copy of ' + repo)
     have = {e.path: e.size for e in api.list_repo_tree(REPO, path_in_repo=dest, repo_type='dataset')}
     for name, (size, sha) in s['files'].items():
@@ -89,12 +94,19 @@ for repo, s in SPECS.items():
     print('copied and listed', dest, len(s['files']))
     shutil.rmtree(work)
 
-doc = json.load(open(hf_hub_download(REPO, 'LICENCE_CLASSES.json', repo_type='dataset', local_dir='/tmp/lic')))
+doc = json.load(open(hf_hub_download(BIG, 'LICENCE_CLASSES.json', repo_type='dataset', local_dir='/tmp/lic')))
 lines = {f['path']: f for f in doc['folders']}
 for repo, s in SPECS.items():
-    p = 'moby-models/speech-gpu/' + repo.replace('/', '__')
+    short = 'moby-models/speech-gpu/' + repo.replace('/', '__')
+    lines.pop(short, None)
+    p = 'moby-site-files/' + short
     lines[p] = dict(path=p, licence_class='commercial-ok-with-conditions', licence='Apache-2.0', note='Cohere Transcribe 2.0, 4-bit ONNX conversion (%s); keep the licence and credit' % repo)
 doc['folders'] = sorted(lines.values(), key=lambda f: f['path'])
 doc['updated'] = str(datetime.date.today())
-api.upload_file(path_or_fileobj=io.BytesIO((json.dumps(doc, indent=1) + '\n').encode()), path_in_repo='LICENCE_CLASSES.json', repo_id=REPO, repo_type='dataset', commit_message='licence classes: speech models')
+api.upload_file(path_or_fileobj=io.BytesIO((json.dumps(doc, indent=1) + '\n').encode()), path_in_repo='LICENCE_CLASSES.json', repo_id=BIG, repo_type='dataset', commit_message='licence classes: speech models')
 print('licence lines', len(doc['folders']))
+
+old = [e.path for e in api.list_repo_tree(BIG, path_in_repo='moby-models', repo_type='dataset') if e.path == 'moby-models/speech-gpu']
+if old:
+    api.delete_folder('moby-models/speech-gpu', repo_id=BIG, repo_type='dataset', commit_message='speech models: moved to the open dataset')
+    print('removed the gated duplicate')
