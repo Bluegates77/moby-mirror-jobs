@@ -4,7 +4,7 @@ const RATE = 16000, q = new URLSearchParams(location.search);
 const id = q.get('model') === 'large' ? 'CohereLabs__cohere-transcribe-2.0' : 'CohereLabs__cohere-transcribe-2.0-nano';
 window.load = async () => {
   const g = await mrGpu(); if (!g) throw new Error('no graphics chip');
-  await mrGpuGet(id, g); PIPE = await mrGpuLoad(id, g); await PIPE.read(new Float32Array(3 * RATE), 'en'); await mrGateModule();
+  await mrGpuGet(id, g); PIPE = await mrGpuLoad(id, g); await PIPE.read(new Float32Array(3 * RATE), 'en', 'clean'); await mrGateModule();
   return { chip: g };
 };
 window.one = async (name, secs) => {

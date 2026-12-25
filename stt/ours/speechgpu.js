@@ -124,7 +124,7 @@ function mrGpuLoad(id, g, signal) {
   const ask = (msg, move) => new Promise((ok, no) => { if (dead) { no(new Error(dead)); return; } const k = ++n; waiting.set(k, { ok, no }); w.postMessage({ ...msg, n: k }, move || []); });
   w.onmessage = ({ data }) => { const q = waiting.get(data.n); if (!q) return; waiting.delete(data.n); if (data.error) q.no(new Error(data.error)); else q.ok(data.value); };
   w.onerror = (e) => end('the graphics engine stopped: ' + ((e && e.message) || 'it did not start'));
-  const pipe = { gpu: true, read: (audio, language) => { const a = new Float32Array(audio); return ask({ op: 'read', audio: a, language }, [a.buffer]); }, dispose: async () => end('closed') };
+  const pipe = { gpu: true, read: (audio, language, mode) => { const a = new Float32Array(audio); return ask({ op: 'read', audio: a, language, mode }, [a.buffer]); }, dispose: async () => end('closed') };   /* mode: 'clean' drops fillers for dictation; 'verbatim' is Cohere Transcribe's default */
   if (signal) signal.addEventListener('abort', () => end('closed'), { once: true });
   return ask({ op: 'load', dir: mrGpuUrl(s, ''), manifest: { files } }).then(() => pipe, async (e) => {
     end('closed');
