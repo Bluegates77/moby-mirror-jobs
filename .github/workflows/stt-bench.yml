@@ -37,8 +37,9 @@ jobs:
         env:
           STREAMS: ${{ inputs.streams }}
           SPEECH: ${{ matrix.v.speech }}
+          COND: ${{ matrix.v.cond }}
         run: |
-          pip install -q pyarrow soundfile
+          pip install -q pyarrow soundfile numpy
           url=https://huggingface.co/datasets/openslr/librispeech_asr/resolve/main/clean/validation/0000.parquet
           if [ "$SPEECH" = medical ]; then url=https://huggingface.co/datasets/ekacare/eka-medical-asr-evaluation-dataset/resolve/main/en/test-00000.parquet; fi
           curl -sSfL --retry 5 --retry-delay 10 --retry-all-errors -A research-fetch -o dev.parquet "$url"
@@ -68,6 +69,7 @@ jobs:
           OPTS: ${{ matrix.v.opts }}
           SITECSP: ${{ matrix.v.sitecsp }}
           CORES: ${{ matrix.v.cores }}
+          THROTTLE: ${{ matrix.v.throttle }}
         run: |
           nproc 2>/dev/null || sysctl -n hw.ncpu
           if [ -n "$CORES" ]; then taskset -c "0-$((CORES-1))" node stt/bench.mjs; else node stt/bench.mjs; fi

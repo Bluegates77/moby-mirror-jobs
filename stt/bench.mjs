@@ -13,8 +13,10 @@ if (process.env.MODEL.startsWith('stream:')) {   // fetch the model's files (MIT
   console.log('model files', files.length, files.reduce((a, f) => a + f.size, 0));
 }
 await new Promise((ok) => srv.listen(8765, ok));
-const browser = process.env.PERSIST ? await chromium.launchPersistentContext('/tmp/profile', {}) : await chromium.launch(), page = await browser.newPage();   // a real profile has a real storage quota page.on('console', (m) => console.log('  page:', m.text().slice(0, 300))); page.on('pageerror', (e) => console.log('  error:', String(e).slice(0, 300)));
+const browser = process.env.PERSIST ? await chromium.launchPersistentContext('/tmp/profile', {}) : await chromium.launch(), page = await browser.newPage();   // a real profile has a real storage quota
+page.on('console', (m) => console.log('  page:', m.text().slice(0, 300))); page.on('pageerror', (e) => console.log('  error:', String(e).slice(0, 300)));
 const u = new URLSearchParams({ model: process.env.MODEL, dtype: process.env.DTYPE, threads: process.env.THREADS, policy: process.env.POLICY || '', proxy: process.env.PROXY || '', opts: process.env.OPTS || '' });
+if (+process.env.THROTTLE > 1) { await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: +process.env.THROTTLE }); console.log('processor slowed', process.env.THROTTLE, 'times'); }   // a slower computer, roughly: the streaming engine reads on the page's own thread
 await page.goto('http://localhost:8765/bench.html?' + u); console.log('isolated', await page.evaluate(() => self.crossOriginIsolated), 'site policy', !!SITE); await page.waitForFunction(() => window.ready);
 const out = await page.evaluate((s) => window.run(s), JSON.parse(fs.readFileSync(path.join(root, 'audio/set.json'))));
 fs.writeFileSync('result.json', JSON.stringify(out, null, 1)); console.log(JSON.stringify(out));
