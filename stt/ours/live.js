@@ -22,8 +22,11 @@ function mrLive(stream, mid, onText, opt) {
       let late = 0; await Promise.race([ctx.audioWorklet.addModule(new URL(MRL_TAP, document.baseURI).href), new Promise((_, no) => { late = setTimeout(() => no(new Error('slow')), 1500); })]).finally(() => clearTimeout(late));
       if (closed) return;
       tap = new AudioWorkletNode(ctx, 'mic-tap', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit' });
-      tap.port.onmessage = (e) => { if (e.data === 'done') { if (flushed) flushed(); } else take(e.data); };
+      let got = false; tap.port.onmessage = (e) => { got = true; if (e.data === 'done') { if (flushed) flushed(); } else take(e.data); };
       src.connect(tap); tap.connect(mute);
+      /* a browser that accepts the tap but never sends anything (silence still arrives as zeros, so nothing at all means broken) gets the older one. Looked at twice, so sound that is only waiting for a busy page is not mistaken for none. */
+      const silent = () => !closed && !got && ctx.state === 'running';
+      setTimeout(() => { if (silent()) setTimeout(() => { if (!silent()) return; try { tap.port.onmessage = null; tap.port.postMessage('stop'); tap.disconnect(); } catch { /* gone */ } tap = null; older(); }, 200); }, 1000);
     } catch { older(); }
   })();
   if (ctx.state === 'suspended') ctx.resume().catch(() => {});
