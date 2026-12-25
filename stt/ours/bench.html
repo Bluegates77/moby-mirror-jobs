@@ -1,0 +1,5 @@
+<!doctype html><meta charset="utf-8"><title>the site's speech, on a graphics chip</title>
+<script>window.__mr = {}; const MODEL_RUN = {}, MR = { fast: {}, slow: {}, pipes: {} }; function mrUnload() {}
+/* stand-ins for the model runner around the live code: the loaded graphics-chip model, read as the site reads it */
+let PIPE = null; const mrPipe = async () => PIPE, mrTranscribe = async (id, audio) => String(await PIPE.read(audio, 'en')).trim();</script>
+<script src="speechgpu.js"></script><script src="live.js"></script><script src="bench.js"></script>

@@ -1,0 +1,67 @@
+name: The site's live speech-to-text on a graphics chip
+# Started by hand. The site's own speech files (stt/ours: graphics engine, detector, live pacing) on a Mac runner,
+# fed public recordings at real speaking speed. Same recordings and measures as earshot-bench.yml.
+on:
+  workflow_dispatch:
+    inputs:
+      variants:
+        description: 'JSON list of {name, model (nano|large), speech (|medical)}'
+        required: true
+      streams:
+        default: '4'
+permissions:
+  contents: read
+jobs:
+  bench:
+    runs-on: macos-15
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        v: ${{ fromJSON(inputs.variants) }}
+    name: ${{ matrix.v.name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: ONNX Runtime Web 1.31.1, checked byte for byte
+        run: |
+          (mkdir -p /tmp/ort && cd /tmp/ort && npm pack -q onnxruntime-web@1.31.1 >/dev/null && tar xzf *.tgz)
+          D=/tmp/ort/package/dist
+          (cd $D && printf '%s  %s\n' \
+            329cd956772397a1aedd668e911195d39afefb182f6fc14aafa4f08ac8d8f379 ort.webgpu.min.mjs \
+            59cf781530e1a16df2a291d78798e3ec1152467edaec402d6f9599d85047c302 ort-wasm-simd-threaded.asyncify.mjs \
+            ca319e9539cd0f1e291cf56074760121eaf39650f5dbf84b6e52c07f4b2944ec ort-wasm-simd-threaded.asyncify.wasm | shasum -a 256 -c -)
+          E=stt/ours/assets/vendor/ext/speechgpu-1
+          cp $D/ort.webgpu.min.mjs $D/ort-wasm-simd-threaded.asyncify.mjs $E/
+          head -c 15000000 $D/ort-wasm-simd-threaded.asyncify.wasm > $E/ort-wasm-simd-threaded.asyncify.part1.wasm
+          tail -c +15000001 $D/ort-wasm-simd-threaded.asyncify.wasm > $E/ort-wasm-simd-threaded.asyncify.part2.wasm
+      - name: Recordings (LibriSpeech dev-clean CC BY 4.0, or doctors dictating, MIT)
+        env:
+          STREAMS: ${{ inputs.streams }}
+          SPEECH: ${{ matrix.v.speech }}
+        run: |
+          pip install -q pyarrow soundfile
+          url=https://huggingface.co/datasets/openslr/librispeech_asr/resolve/main/clean/validation/0000.parquet
+          if [ "$SPEECH" = medical ]; then url=https://huggingface.co/datasets/ekacare/eka-medical-asr-evaluation-dataset/resolve/main/en/test-00000.parquet; fi
+          curl -sSfL --retry 5 --retry-delay 10 --retry-all-errors -A research-fetch -o dev.parquet "$url"
+          python3 stt/prepare.py
+      - name: Measure
+        env:
+          MODEL: ${{ matrix.v.model }}
+        run: |
+          npm i --no-save --no-audit --no-fund playwright@1
+          node stt/ours.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ours-${{ matrix.v.name }}
+          path: result.json
+          retention-days: 3
