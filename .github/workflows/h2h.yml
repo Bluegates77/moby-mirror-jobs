@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       variants:
-        description: 'JSON list of {name, system (theirs|ours), feed (direct|mic), model (nano|large), speech (|medical)}'
+        description: 'JSON list of {name, system (theirs|ours), feed (direct|mic), model (nano|large), speech (|medical), cond (|quiet|office10|cafe5), proc (|none|ns|agc|ec)}'
         required: true
       streams:
         default: '8'
@@ -51,6 +51,7 @@ jobs:
         env:
           STREAMS: ${{ inputs.streams }}
           SPEECH: ${{ matrix.v.speech }}
+          COND: ${{ matrix.v.cond }}
         run: |
           pip install -q pyarrow soundfile
           url=https://huggingface.co/datasets/openslr/librispeech_asr/resolve/main/clean/validation/0000.parquet
@@ -63,6 +64,8 @@ jobs:
           FEED: ${{ matrix.v.feed }}
           MODEL: ${{ matrix.v.model }}
           SPEECH: ${{ matrix.v.speech }}
+          PROC: ${{ matrix.v.proc }}
+          COND: ${{ matrix.v.cond }}
         run: |
           npm i --no-save --no-audit --no-fund playwright@1
           node stt/h2h.mjs

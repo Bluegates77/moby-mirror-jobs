@@ -36,6 +36,9 @@ for (const s of set.streams) {
   if (FEED === 'mic') { const w = path.join(os.tmpdir(), s.file + '.wav'); fs.writeFileSync(w, wav(f32)); args.push('--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--use-file-for-fake-audio-capture=' + w + '%noloop'); }
   const ctx = await chromium.launchPersistentContext(profile, { channel: 'chrome', headless: false, args, permissions: ['microphone'] });
   const page = await ctx.newPage();
+  /* PROC: which of the browser's three sound filters are switched off for this run (none = all three; ns, agc, ec = one). The engines are not edited. */
+  if (process.env.PROC) await page.addInitScript((off) => { const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = (c) => real({ ...c, audio: { echoCancellation: !/none|ec/.test(off), noiseSuppression: !/none|ns/.test(off), autoGainControl: !/none|agc/.test(off) } }); }, process.env.PROC);
   page.on('console', (m) => console.log(m.text().slice(0, 300))); page.on('pageerror', (e) => console.log('page error', e.message.slice(0, 600)));
   await page.goto('http://127.0.0.1:8790/?feed=' + FEED + '&model=' + MODEL);
   await page.waitForFunction(() => window.ready && window.load, null, { timeout: 120000 });
@@ -51,7 +54,7 @@ for (const s of set.streams) {
   console.log('stream', s.file, 'errors', al.errors, '/', ref.length);
 }
 lags.sort((x, y) => x - y);
-const live = { system: SYSTEM, feed: FEED, model: MODEL, speech: process.env.SPEECH || 'clean', wer: +(100 * errs / n).toFixed(2), errors: errs, words: n, lagMedian: +med(lags).toFixed(2), lagP90: +(lags[Math.floor(lags.length * 0.9)] || 0).toFixed(2), firstText: +med(firsts).toFixed(2), afterStop: +med(stops).toFixed(2), wordsSeen: lags.length };
+const live = { system: SYSTEM, feed: FEED, model: MODEL, speech: process.env.SPEECH || 'clean', proc: process.env.PROC || 'all', cond: process.env.COND || '', wer: +(100 * errs / n).toFixed(2), errors: errs, words: n, lagMedian: +med(lags).toFixed(2), lagP90: +(lags[Math.floor(lags.length * 0.9)] || 0).toFixed(2), firstText: +med(firsts).toFixed(2), afterStop: +med(stops).toFixed(2), wordsSeen: lags.length };
 console.log('RESULT', JSON.stringify(live));
 fs.writeFileSync('result.json', JSON.stringify({ live, streams }, null, 1));
 server.close();
