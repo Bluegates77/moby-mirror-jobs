@@ -8,8 +8,9 @@ import { LiveSession } from './js/live.js';
 import { LiveSession as DetSession } from './js/live_det.js';
 const RATE = 16000, HUB = { nano: 'https://huggingface.co/rjwittams/cohere-transcribe-2-nano-onnx-q4/resolve/main/', large: 'https://huggingface.co/rjwittams/cohere-transcribe-2-onnx-q4/resolve/main/' };
 let asr = null;
+const STYLE = new URLSearchParams(location.search).get('style') || 'verbatim';   // the model's own transcript styles; '+itn' also asks for numbers as digits
 const audio = async (file) => new Float32Array(await (await fetch('audio/' + file)).arrayBuffer());
-const read = async (a) => (await asr.transcribeChunk(a, { language: 'en' })).text || '';
+const read = async (a) => (await asr.transcribeChunk(a, { language: 'en', mode: STYLE })).text || '';
 window.load = async (model) => {
   const m = await openModels(null);
   asr = await Speech.load(m, { model: model === 'large' ? 'large-q4' : 'q4', dir: HUB[model], device: 'wasm' });
@@ -31,7 +32,7 @@ async function detector() {
 }
 window.cut = async (file, det) => {
   const a = await audio(file), count = det ? await detector() : null, Session = det ? DetSession : LiveSession;
-  const session = new Session(asr, { language: 'en', onUpdate: () => {} });
+  const session = new Session(asr, { language: 'en', mode: STYLE, onUpdate: () => {} });
   let sent = 0; const commit = session.commit.bind(session); session.commit = (u) => { sent += u.audio.length / RATE; return commit(u); };
   session.nextPartialAt = Infinity;   // no in-between readings: only the pieces that become the final text
   session.running = true; const t0 = performance.now();

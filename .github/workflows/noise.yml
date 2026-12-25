@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       variants:
-        description: 'JSON list of {name, method (none|rnnoise|gtcrn|dpdfnet|dpdfnet8|deepfilternet3), cond (|quiet|office10|cafe5|cafe0|noise), speech (|medical), model (nano|large), modes}'
+        description: 'JSON list of {name, method (none|rnnoise|gtcrn|dpdfnet|dpdfnet8|deepfilternet3), cond (|quiet|office10|cafe5|cafe0|noise), speech (|medical), model (nano|large), modes, style (|verbatim|clean|verbatim+itn|clean+itn)}'
         required: true
       streams:
         default: '8'
@@ -64,6 +64,7 @@ jobs:
         env:
           MODEL: ${{ matrix.v.model }}
           MODES: ${{ matrix.v.modes }}
+          STYLE: ${{ matrix.v.style }}
           SPEECH: ${{ matrix.v.speech }}
           COND: ${{ matrix.v.cond }}
         run: |

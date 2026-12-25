@@ -10,6 +10,9 @@ fs.writeFileSync(path.join(root, 'index.html'), '<!doctype html><meta charset="u
 { const src = fs.readFileSync(path.join(root, 'js/live.js'), 'utf8'), was = 'const speech = e > Math.max(MIN_SPEECH_RMS, 3 * floor);';
   if (src.split(was).length !== 2) throw new Error('the loudness rule is not where it was');
   fs.writeFileSync(path.join(root, 'js/live_det.js'), src.replace(was, 'const speech = globalThis.vadGate(f);')); }
+{ const f = path.join(root, 'js/asr.js'), was = 'tk.id(`<|${mode}|>`),', src = fs.readFileSync(f, 'utf8');   // one style name may be two of the model's tokens, such as clean+itn
+  if (src.split(was).length !== 2) throw new Error('the prompt is not where it was');
+  fs.writeFileSync(f, src.replace(was, "...mode.split('+').map((m) => tk.id(`<|${m}|>`)),")); }
 fs.copyFileSync('stt/ours/speechgpu.js', path.join(root, 'gate.js'));
 fs.mkdirSync(path.join(root, 'assets/vendor/ext/speechgate'), { recursive: true }); fs.copyFileSync('stt/ours/assets/vendor/ext/speechgate/speechgate.wasm', path.join(root, 'assets/vendor/ext/speechgate/speechgate.wasm'));
 fs.cpSync('stt/run/audio', path.join(root, 'audio'), { recursive: true });
@@ -38,10 +41,11 @@ function score(ref, hyp) {   // word errors, split into wrong, missed and made-u
 const browser = await chromium.launch({ channel: 'chrome', args: ['--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
 const page = await browser.newPage(); page.setDefaultTimeout(0);
 page.on('console', (m) => console.log(m.text().slice(0, 300))); page.on('pageerror', (e) => console.log('page error', e.message.slice(0, 600)));
-await page.goto('http://127.0.0.1:8791/'); await page.waitForFunction(() => window.ready, null, { timeout: 120000 });
+const STYLE = process.env.STYLE || 'verbatim';
+await page.goto('http://127.0.0.1:8791/?style=' + encodeURIComponent(STYLE)); await page.waitForFunction(() => window.ready, null, { timeout: 120000 });
 const loaded = await page.evaluate((m) => window.load(m), MODEL); console.log('loaded', JSON.stringify(loaded));
 const audioSecs = set.streams.reduce((t, s) => t + fs.statSync('stt/run/audio/' + s.file).size / 64000, 0);
-const out = { model: MODEL, speech: process.env.SPEECH || 'clean', cond: process.env.COND || '', denoise, audioSecs: +audioSecs.toFixed(1), loaded, modes: {} };
+const out = { style: STYLE, model: MODEL, speech: process.env.SPEECH || 'clean', cond: process.env.COND || '', denoise, audioSecs: +audioSecs.toFixed(1), loaded, modes: {} };
 for (const mode of MODES) {
   const t = { errors: 0, wrong: 0, missed: 0, madeUp: 0, words: 0, written: 0, secs: 0, sentSecs: 0, streams: [] };
   for (const s of set.streams) {
