@@ -3,7 +3,8 @@
    2. live dictation replayed on a virtual clock: a reading starts on the audio "heard so far" and the clock moves on by the time that reading really took. */
 import * as T from './lib/transformers.web.min.js';
 const RATE = 16000, q = new URLSearchParams(location.search);
-T.env.allowLocalModels = false; T.env.backends.onnx.wasm.wasmPaths = { wasm: new URL('lib/ort-wasm-simd-threaded.wasm', location.href).href, mjs: new URL('lib/ort-wasm-simd-threaded.mjs', location.href).href };   /* our own copy, as the site serves it: its security policy blocks any other */
+T.env.allowLocalModels = false; T.env.useWasmCache = false;   /* no engine copy built as a blob: script: the site's policy refuses that (found 2026-12-25) */
+T.env.backends.onnx.wasm.wasmPaths = { wasm: new URL('lib/ort-wasm-simd-threaded.wasm', location.href).href, mjs: new URL('lib/ort-wasm-simd-threaded.mjs', location.href).href };   /* our own copy, as the site serves it: its security policy blocks any other */
 T.env.backends.onnx.wasm.numThreads = +q.get('threads') || 1; T.env.backends.onnx.wasm.proxy = q.get('proxy') !== '0';
 const med = (a) => a.slice().sort((x, y) => x - y)[a.length >> 1];
 const words = (t) => String(t).toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').split(/\s+/).filter(Boolean);

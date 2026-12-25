@@ -12,7 +12,7 @@ def pcm(data):   # LibriSpeech is already 16 kHz mono
     a, rate = soundfile.read(io.BytesIO(data), dtype='float32'); a = a if a.ndim == 1 else a.mean(axis=1); assert rate == 16000
     return a.tobytes()
 COND = os.environ.get('COND') or ''   # '' clean | quiet (40 dB down) | office10 | cafe5 (room noise from DEMAND, CC BY 4.0, at that signal-to-noise ratio)
-ROOMS = dict(office='OOFFICE', cafe='SCAFE')
+ROOMS = dict(office='OOFFICE', cafe='PCAFETER')
 def rooms(name):
     import urllib.request, zipfile
     req = urllib.request.Request('https://zenodo.org/api/records/1227121/files/%s_16k.zip/content' % ROOMS[name], headers={'User-Agent': 'research-fetch'})
