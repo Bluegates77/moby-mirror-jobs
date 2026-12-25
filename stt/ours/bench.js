@@ -12,8 +12,13 @@ function align(ref, hyp) {
   return { errors: D[n][m], hit };
 }
 /* how much of the sound reaches the page: a second listener beside the site's own, counting samples and energy */
-const HEARD = { n: 0, e: 0 }, sp0 = AudioContext.prototype.createScriptProcessor;
-AudioContext.prototype.createScriptProcessor = function (...a) { const node = sp0.apply(this, a); node.addEventListener('audioprocess', (ev) => { const d = ev.inputBuffer.getChannelData(0); for (let i = 0; i < d.length; i++) HEARD.e += d[i] * d[i]; HEARD.n += d.length; }); return node; };
+const HEARD = { n: 0, e: 0, gap: 0, at: 0 }, sp0 = AudioContext.prototype.createScriptProcessor;
+AudioContext.prototype.createScriptProcessor = function (...a) { const node = sp0.apply(this, a); node.addEventListener('audioprocess', (ev) => { const d = ev.inputBuffer.getChannelData(0); for (let i = 0; i < d.length; i++) HEARD.e += d[i] * d[i]; HEARD.n += d.length; if (HEARD.at) HEARD.gap += Math.max(0, ev.playbackTime - HEARD.at); HEARD.at = ev.playbackTime + ev.inputBuffer.duration; }); return node; };
+/* the same source, tapped on the audio thread (an AudioWorklet) instead: does that lose less? */
+const TAP = URL.createObjectURL(new Blob(["registerProcessor('tap', class extends AudioWorkletProcessor { constructor() { super(); this.n = 0; this.e = 0; this.port.onmessage = () => this.port.postMessage([this.n, this.e]); } process(i) { const d = i[0] && i[0][0]; if (d) { this.n += d.length; for (let k = 0; k < d.length; k++) this.e += d[k] * d[k]; } return true; } });"], { type: 'text/javascript' }));
+let TAPPED = null; const ms0 = AudioContext.prototype.createMediaStreamSource;
+AudioContext.prototype.createMediaStreamSource = function (stream) { const src = ms0.call(this, stream), ctx = this; TAPPED = ctx.audioWorklet.addModule(TAP).then(() => { const w = new AudioWorkletNode(ctx, 'tap'), g = ctx.createGain(); g.gain.value = 0; src.connect(w); w.connect(g); g.connect(ctx.destination); return w; }); return src; };
+const tapped = async () => { const w = await TAPPED; return new Promise((ok) => { w.port.onmessage = (ev) => ok(ev.data); w.port.postMessage(0); }); };
 window.adapter = async () => { const a = await navigator.gpu?.requestAdapter(); return a ? { vendor: a.info?.vendor, f16: a.features.has('shader-f16'), fallback: !!a.info?.isFallbackAdapter } : null; };
 window.run = async (set) => {
   const id = q.get('model') === 'large' ? 'CohereLabs__cohere-transcribe-2.0' : 'CohereLabs__cohere-transcribe-2.0-nano';
@@ -26,19 +31,19 @@ window.run = async (set) => {
     const a = new Float32Array(await (await fetch('audio/' + s.file)).arrayBuffer());
     const ctx = new AudioContext({ sampleRate: RATE }), dest = ctx.createMediaStreamDestination(), buf = ctx.createBuffer(1, a.length, RATE); buf.copyToChannel(a, 0);
     const shown = []; let start = 0;
-    const mine = [], from = (window.__lens || []).length; window.__mrDbg = (d) => { reads.push(d); mine.push(d); }; HEARD.n = 0; HEARD.e = 0; let energy = 0; for (let i = 0; i < a.length; i++) energy += a[i] * a[i];
+    const mine = [], from = (window.__lens || []).length; window.__mrDbg = (d) => { reads.push(d); mine.push(d); }; HEARD.n = 0; HEARD.e = 0; HEARD.gap = 0; HEARD.at = 0; let energy = 0; for (let i = 0; i < a.length; i++) energy += a[i] * a[i];
     const live = mrLive(dest.stream, id, (text) => { if (start) shown.push({ at: (performance.now() - start) / 1000, text }); });
     await sleep(500);
     const src = ctx.createBufferSource(); src.buffer = buf; src.connect(dest); const ended = new Promise((ok) => { src.onended = ok; });
     start = performance.now(); src.start(); await ended;
-    const stopped = performance.now(), final = await live.stop(); stops.push((performance.now() - stopped) / 1000); shown.push({ at: (performance.now() - start) / 1000, text: final }); await ctx.close();
+    const [wn, we] = await tapped(), stopped = performance.now(), final = await live.stop(); stops.push((performance.now() - stopped) / 1000); shown.push({ at: (performance.now() - start) / 1000, text: final }); await ctx.close();
     const ref = words(s.text), al = align(ref, words(final)); errs += al.errors; n += ref.length;
     const spoken = []; for (const u of s.utts) { const w = words(u.text); w.forEach((_, i) => spoken.push(u.start + (u.end - u.start) * (i + 1) / w.length)); }
     const seen = new Array(ref.length).fill(null); for (const sh of shown) align(ref, words(sh.text)).hit.forEach((x, i) => { if (x && seen[i] === null) seen[i] = sh.at; });
     seen.forEach((t, i) => { if (t !== null) lags.push(t - spoken[i]); });
     const f = shown.find((x) => x.text.trim()); if (f) firsts.push(f.at - s.utts[0].start);
-    out.streams.push({ final, updates: shown.length, heardEnergyPct: +(100 * HEARD.e / energy).toFixed(2), heardSecs: +(HEARD.n / RATE).toFixed(1), secs: +(a.length / RATE).toFixed(1), dbg: mine, lens: (window.__lens || []).slice(from) });
-    console.log('stream', s.file, 'errors', al.errors, '/', ref.length, 'updates', shown.length);
+    out.streams.push({ final, updates: shown.length, heardEnergyPct: +(100 * HEARD.e / energy).toFixed(2), heardSecs: +(HEARD.n / RATE).toFixed(1), secs: +(a.length / RATE).toFixed(1), gapSecs: +HEARD.gap.toFixed(2), worklet: { secs: +(wn / RATE).toFixed(1), energyPct: +(100 * we / energy).toFixed(2) }, dbg: mine, lens: (window.__lens || []).slice(from) });
+    const o = out.streams[out.streams.length - 1]; console.log('stream', s.file, 'errors', al.errors, '/', ref.length, 'scriptProcessor', o.heardSecs + 's', o.heardEnergyPct + '%', 'gaps', o.gapSecs + 's', '| worklet', o.worklet.secs + 's', o.worklet.energyPct + '%', '| file', o.secs + 's');
   }
   lags.sort((x, y) => x - y);
   out.live = { wer: +(100 * errs / n).toFixed(2), lagMedian: +med(lags).toFixed(2), lagP90: +(lags[Math.floor(lags.length * 0.9)] || 0).toFixed(2), firstText: +med(firsts).toFixed(2), afterStop: +med(stops).toFixed(2), wordsSeen: lags.length, words: n, readMedianSecs: med(reads.map((r) => r.took)), reads: reads.length };
