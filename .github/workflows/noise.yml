@@ -1,0 +1,77 @@
+name: Noise cancellers and Earshot (accuracy)
+# Started by hand. Public recordings only. Each job: recordings, one noise canceller, then the model alone, with the
+# Earshot engine, and with Earshot's speech detector too. Speed of the canceller is timed on one processor thread.
+on:
+  workflow_dispatch:
+    inputs:
+      variants:
+        description: 'JSON list of {name, method (none|rnnoise|gtcrn|dpdfnet|dpdfnet8|deepfilternet3), cond (|quiet|office10|cafe5|cafe0|noise), speech (|medical), model (nano|large), modes}'
+        required: true
+      streams:
+        default: '8'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        v: ${{ fromJSON(inputs.variants) }}
+    name: ${{ matrix.v.name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Earshot, pinned, built as its README says
+        run: |
+          git clone -q https://github.com/rjwittams/earshot earshot
+          git -C earshot checkout -q 1bbe47eaa50618d6bcc0599a164a4c35a00ba17f
+          cd earshot && npm ci --ignore-scripts --no-audit --no-fund && npx tsc -p .
+      - name: Recordings (LibriSpeech CC BY 4.0, doctors dictating MIT, rooms from DEMAND CC BY 4.0)
+        env:
+          STREAMS: ${{ inputs.streams }}
+          SPEECH: ${{ matrix.v.speech }}
+          COND: ${{ matrix.v.cond }}
+        run: |
+          pip install -q pyarrow soundfile numpy
+          if [ "$COND" = noise ]; then python3 stt/noise/prepare_noise.py; else
+            url=https://huggingface.co/datasets/openslr/librispeech_asr/resolve/main/clean/validation/0000.parquet
+            if [ "$SPEECH" = medical ]; then url=https://huggingface.co/datasets/ekacare/eka-medical-asr-evaluation-dataset/resolve/main/en/test-00000.parquet; fi
+            curl -sSfL --retry 5 --retry-delay 10 --retry-all-errors -A research-fetch -o dev.parquet "$url"
+            python3 stt/prepare.py
+          fi
+      - name: Noise canceller
+        env:
+          METHOD: ${{ matrix.v.method }}
+        run: |
+          case "$METHOD" in
+            rnnoise) pip install -q pyrnnoise==0.4.6 scipy ;;
+            gtcrn) pip install -q sherpa-onnx==2.0.4 scipy ;;
+            dpdfnet*) pip install -q dpdfnet==0.6.0 scipy ;;
+            deepfilternet3) pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.1.2 torchaudio==2.1.2 && pip install -q "numpy<2" deepfilternet==0.5.6 safetensors scipy ;;
+          esac
+          python3 stt/noise/denoise.py "$METHOD"
+      - name: Measure
+        env:
+          MODEL: ${{ matrix.v.model }}
+          MODES: ${{ matrix.v.modes }}
+          SPEECH: ${{ matrix.v.speech }}
+          COND: ${{ matrix.v.cond }}
+        run: |
+          npm i --no-save --no-audit --no-fund playwright@1
+          node stt/noise/run.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: noise-${{ matrix.v.name }}
+          path: result.json
+          retention-days: 7
