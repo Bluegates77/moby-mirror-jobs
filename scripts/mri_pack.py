@@ -25,7 +25,7 @@ SOURCES = {
     'spine': dict(name='SPIDER lumbar spine MRI', url='https://zenodo.org/records/10159290', lic='CC BY 4.0', licUrl=BY,
                   who='A musculoskeletal radiologist with 26 years of experience graded every disc level. Levels are counted from the bottom; the source gives them no anatomical names.'),
     'hcc': dict(name='LiverHccSeg', url='https://zenodo.org/records/8179129', lic='CC BY 4.0', licUrl=BY,
-                who='Two board-certified abdominal radiologists read the images and outlined the liver and tumours; the first one’s outlines are shown.'),
+                who='Two board-certified abdominal radiologists read the images; the liver and tumours were outlined under their supervision (the first of the two sets of outlines is shown).'),
 }
 
 
@@ -286,7 +286,7 @@ def src_hcc(want=4):
             files[n.split('/')[1]][n.split('/')[-1]] = n
     sized = []
     for p, f in sorted(files.items()):
-        if not all(k in f for k in ('art.nii.gz', 'pre.nii.gz', 'pv.nii.gz', 'del.nii.gz', 'rater1_liver.nii.gz')):
+        if not all(k in f for k in ('art.nii.gz', 'art_pre.nii.gz', 'art_pv.nii.gz', 'art_del.nii.gz', 'rater1_liver.nii.gz')):
             continue
         tumours = sorted(k for k in f if re.match(r'rater1_tumor\d*\.nii\.gz$', k))
         if len(tumours) != 1:
@@ -303,7 +303,8 @@ def src_hcc(want=4):
         f = files[p]
         art = read(z.read(f['art.nii.gz']))
         seqs = []
-        for k, label, fn in (('art', 'Arterial', 'art.nii.gz'), ('pre', 'Before contrast', 'pre.nii.gz'), ('pv', 'Portal venous', 'pv.nii.gz'), ('del', 'Delayed', 'del.nii.gz')):
+        # art_pre, art_pv and art_del are the source's own copies of the other phases, already moved onto the arterial one
+        for k, label, fn in (('art', 'Arterial', 'art.nii.gz'), ('pre', 'Before contrast', 'art_pre.nii.gz'), ('pv', 'Portal venous', 'art_pv.nii.gz'), ('del', 'Delayed', 'art_del.nii.gz')):
             img = art if k == 'art' else onto(read(z.read(f[fn])), art)
             a, sp = turned(img)
             seqs.append((k, label, a))
@@ -311,7 +312,7 @@ def src_hcc(want=4):
         tum, _ = turned(onto(read(z.read(f[tfile])), art, nearest=True))
         lab = (liver > 0).astype(np.uint8)
         lab[tum > 0] = 2
-        pack('mr-abdomen-hcc-%d' % n, seqs, turned(art)[1], dict(region='abdomen', h=False, finding='liver-tumour', title='Hepatocellular carcinoma', src='hcc', case=p, planes=['axial', 'coronal', 'sagittal'], contrast=True),
+        pack('mr-abdomen-hcc-%d' % n, seqs, turned(art)[1], dict(region='abdomen', h=False, finding='liver-cancer', title='Hepatocellular carcinoma', src='hcc', case=p, planes=['axial', 'coronal', 'sagittal'], contrast=True),
              lab, {1: 'Liver', 2: 'Liver tumour'}, [2])
 
 
