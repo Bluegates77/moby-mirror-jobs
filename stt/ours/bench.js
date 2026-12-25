@@ -11,6 +11,9 @@ function align(ref, hyp) {
   while (i > 0 && j > 0) { if (D[i][j] === D[i - 1][j - 1] + (ref[i - 1] === hyp[j - 1] ? 0 : 1)) { if (ref[i - 1] === hyp[j - 1]) hit[i - 1] = true; i--; j--; } else if (D[i][j] === D[i - 1][j] + 1) i--; else j--; }
   return { errors: D[n][m], hit };
 }
+/* how much of the sound reaches the page: a second listener beside the site's own, counting samples and energy */
+const HEARD = { n: 0, e: 0 }, sp0 = AudioContext.prototype.createScriptProcessor;
+AudioContext.prototype.createScriptProcessor = function (...a) { const node = sp0.apply(this, a); node.addEventListener('audioprocess', (ev) => { const d = ev.inputBuffer.getChannelData(0); for (let i = 0; i < d.length; i++) HEARD.e += d[i] * d[i]; HEARD.n += d.length; }); return node; };
 window.adapter = async () => { const a = await navigator.gpu?.requestAdapter(); return a ? { vendor: a.info?.vendor, f16: a.features.has('shader-f16'), fallback: !!a.info?.isFallbackAdapter } : null; };
 window.run = async (set) => {
   const id = q.get('model') === 'large' ? 'CohereLabs__cohere-transcribe-2.0' : 'CohereLabs__cohere-transcribe-2.0-nano';
@@ -23,7 +26,7 @@ window.run = async (set) => {
     const a = new Float32Array(await (await fetch('audio/' + s.file)).arrayBuffer());
     const ctx = new AudioContext({ sampleRate: RATE }), dest = ctx.createMediaStreamDestination(), buf = ctx.createBuffer(1, a.length, RATE); buf.copyToChannel(a, 0);
     const shown = []; let start = 0;
-    window.__mrDbg = (d) => reads.push(d);
+    const mine = [], from = (window.__lens || []).length; window.__mrDbg = (d) => { reads.push(d); mine.push(d); }; HEARD.n = 0; HEARD.e = 0; let energy = 0; for (let i = 0; i < a.length; i++) energy += a[i] * a[i];
     const live = mrLive(dest.stream, id, (text) => { if (start) shown.push({ at: (performance.now() - start) / 1000, text }); });
     await sleep(500);
     const src = ctx.createBufferSource(); src.buffer = buf; src.connect(dest); const ended = new Promise((ok) => { src.onended = ok; });
@@ -34,7 +37,7 @@ window.run = async (set) => {
     const seen = new Array(ref.length).fill(null); for (const sh of shown) align(ref, words(sh.text)).hit.forEach((x, i) => { if (x && seen[i] === null) seen[i] = sh.at; });
     seen.forEach((t, i) => { if (t !== null) lags.push(t - spoken[i]); });
     const f = shown.find((x) => x.text.trim()); if (f) firsts.push(f.at - s.utts[0].start);
-    out.streams.push({ final, updates: shown.length });
+    out.streams.push({ final, updates: shown.length, heardEnergyPct: +(100 * HEARD.e / energy).toFixed(2), heardSecs: +(HEARD.n / RATE).toFixed(1), secs: +(a.length / RATE).toFixed(1), dbg: mine, lens: (window.__lens || []).slice(from) });
     console.log('stream', s.file, 'errors', al.errors, '/', ref.length, 'updates', shown.length);
   }
   lags.sort((x, y) => x - y);
